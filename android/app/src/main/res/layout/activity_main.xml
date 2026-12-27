@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="JSWEB Remote View"
+            android:textColor="@color/cyan"
+            android:textSize="24sp"
+            android:textStyle="bold"
+            android:shadowColor="#22D3EE"
+            android:shadowRadius="12" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/card"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <EditText
+                android:id="@+id/serverInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="http://192.168.1.5:3000"
+                android:inputType="textUri"
+                android:textColor="@color/text" />
+
+            <Button
+                android:id="@+id/connectButton"
+                style="@style/Btn"
+                android:text="Connect to server" />
+
+            <TextView
+                android:id="@+id/statusText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:gravity="center"
+                android:text="Not connected."
+                android:textColor="@color/cyan" />
+
+            <TextView
+                android:id="@+id/codeText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:fontFamily="monospace"
+                android:gravity="center"
+                android:letterSpacing="0.15"
+                android:text="--------"
+                android:textColor="@color/text"
+                android:textIsSelectable="true"
+                android:textSize="32sp" />
+
+            <TextView
+                android:id="@+id/timerText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textColor="@color/text" />
+
+            <Button
+                android:id="@+id/codeButton"
+                style="@style/Btn"
+                android:text="Generate code" />
+
+            <Button
+                android:id="@+id/acceptButton"
+                style="@style/Btn"
+                android:text="Accept" />
+
+            <Button
+                android:id="@+id/rejectButton"
+                style="@style/BtnDanger"
+                android:text="Reject" />
+
+            <Button
+                android:id="@+id/stopButton"
+                style="@style/BtnDanger"
+                android:text="Stop sharing" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:gravity="center"
+            android:text="By Jonnel Soriano"
+            android:textColor="#99E6F1FF" />
+    </LinearLayout>
+</ScrollView>

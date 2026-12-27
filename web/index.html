@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JSWEB Remote View</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header>
+    <h1>JSWEB <span>Remote View</span></h1>
+    <p class="badge">View-only</p>
+  </header>
+  <main>
+    <section class="card">
+      <h2>Connect to a phone</h2>
+      <p id="status" class="status">Connecting to server...</p>
+      <form id="joinForm">
+        <input id="code" maxlength="8" placeholder="ENTER CODE" autocomplete="off" required>
+        <button id="connectBtn">Connect</button>
+      </form>
+      <button id="stopBtn" class="danger" hidden>Stop viewing</button>
+    </section>
+    <section class="card screen">
+      <p id="screenText">No screen yet</p>
+      <video id="video" autoplay playsinline muted hidden></video>
+      <button id="fullBtn" hidden>Fullscreen</button>
+    </section>
+  </main>
+  <footer>By Jonnel Soriano</footer>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

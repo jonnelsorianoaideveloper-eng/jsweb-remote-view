@@ -1,0 +1,27 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.jsweb.remoteview"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "com.jsweb.remoteview"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.3.0"
+    }
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+dependencies {
+    implementation("io.socket:socket.io-client:2.1.1") {
+        exclude(group = "org.json", module = "json") // Android already has it
+    }
+}

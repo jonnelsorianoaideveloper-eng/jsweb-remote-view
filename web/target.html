@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Test Phone - JSWEB Remote View</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header>
+    <h1>JSWEB <span>Test Phone</span></h1>
+    <p class="badge">Simulator</p>
+  </header>
+  <main class="single">
+    <section class="card">
+      <h2>Your pairing code</h2>
+      <p id="status" class="status">Connecting to server...</p>
+      <p id="codeText" class="code">--------</p>
+      <p id="timer"></p>
+      <button id="newBtn">Generate code</button>
+      <div id="request" hidden>
+        <p>Someone wants to view this phone. Allow?</p>
+        <button id="acceptBtn">Accept</button>
+        <button id="rejectBtn" class="danger">Reject</button>
+      </div>
+      <button id="stopBtn" class="danger" hidden>Stop sharing</button>
+    </section>
+  </main>
+  <footer>By Jonnel Soriano</footer>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="js/target.js"></script>
+</body>
+</html>

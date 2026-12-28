@@ -1,0 +1,252 @@
+package com.jsweb.remoteview
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.projection.MediaProjection
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import org.json.JSONObject
+import org.webrtc.*
+
+/** Captures the screen and sends it over WebRTC. Runs only after the owner allows it. */
+class ScreenShareService : Service() {
+    interface Listener {
+        fun onSignal(message: JSONObject)
+        fun onShareStopped()
+    }
+
+    companion object {
+        const val ACTION_START = "com.jsweb.remoteview.START"
+        const val ACTION_STOP = "com.jsweb.remoteview.STOP"
+        private const val ACTION_SHOW = "com.jsweb.remoteview.SHOW"
+        private const val CHANNEL = "screen_share"
+        private const val NOTIFICATION_ID = 1
+
+        var listener: Listener? = null
+        var instance: ScreenShareService? = null
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private var egl: EglBase? = null
+    private var factory: PeerConnectionFactory? = null
+    private var helper: SurfaceTextureHelper? = null
+    private var capturer: ScreenCapturerAndroid? = null
+    private var source: VideoSource? = null
+    private var track: VideoTrack? = null
+    private var peer: PeerConnection? = null
+    private var remoteReady = false
+    private val waiting = mutableListOf<IceCandidate>()
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START -> start(intent)
+            ACTION_SHOW -> getSystemService(NotificationManager::class.java)
+                .notify(NOTIFICATION_ID, notification())
+            else -> stopSharing()
+        }
+        return START_NOT_STICKY // never restart capture by itself
+    }
+
+    private fun start(intent: Intent) {
+        if (peer != null) return
+        instance = this
+
+        // Android requires the notification BEFORE screen capture starts.
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, "Screen sharing", NotificationManager.IMPORTANCE_LOW)
+        )
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(
+                NOTIFICATION_ID, notification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification())
+        }
+
+        @Suppress("DEPRECATION")
+        val permission = intent.getParcelableExtra<Intent>("permission")
+        if (permission == null) return stopSharing()
+
+        try {
+            startWebRtc(permission, intent.getIntExtra("width", 720), intent.getIntExtra("height", 1280))
+        } catch (e: Exception) {
+            android.util.Log.e("JSWEB", "Capture failed", e)
+            stopSharing()
+        }
+    }
+
+    private fun startWebRtc(permission: Intent, width: Int, height: Int) {
+        PeerConnectionFactory.initialize(
+            PeerConnectionFactory.InitializationOptions.builder(applicationContext)
+                .createInitializationOptions()
+        )
+        val base = EglBase.create().also { egl = it }
+        val newFactory = PeerConnectionFactory.builder()
+            .setVideoEncoderFactory(DefaultVideoEncoderFactory(base.eglBaseContext, true, true))
+            .setVideoDecoderFactory(DefaultVideoDecoderFactory(base.eglBaseContext))
+            .createPeerConnectionFactory()
+        factory = newFactory
+
+        val screen = ScreenCapturerAndroid(permission, object : MediaProjection.Callback() {
+            // Android ended the capture (status bar, screen lock, and so on).
+            override fun onStop() {
+                main.post { stopSharing() }
+            }
+        })
+        capturer = screen
+        val videoSource = newFactory.createVideoSource(true)
+        source = videoSource
+        val textureHelper = SurfaceTextureHelper.create("capture", base.eglBaseContext)
+        helper = textureHelper
+        screen.initialize(textureHelper, applicationContext, videoSource.capturerObserver)
+        screen.startCapture(width, height, 15)
+        val videoTrack = newFactory.createVideoTrack("screen", videoSource)
+        track = videoTrack
+
+        val config = PeerConnection.RTCConfiguration(
+            listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
+        )
+        config.sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+        val newPeer = newFactory.createPeerConnection(config, peerObserver)
+            ?: error("No peer connection")
+        peer = newPeer
+        newPeer.addTrack(videoTrack, listOf("jsweb"))
+
+        newPeer.createOffer(object : SimpleSdpObserver() {
+            override fun onCreateSuccess(offer: SessionDescription) {
+                main.post {
+                    if (peer !== newPeer) return@post
+                    newPeer.setLocalDescription(SimpleSdpObserver(), offer)
+                    val description = JSONObject().put("type", "offer").put("sdp", offer.description)
+                    listener?.onSignal(JSONObject().put("description", description))
+                }
+            }
+        }, MediaConstraints())
+    }
+
+    /** Messages from the viewer: its answer and network candidates. */
+    fun handleSignal(message: JSONObject) {
+        val current = peer ?: return
+        message.optJSONObject("description")?.let { description ->
+            if (description.optString("type") != "answer") return
+            val answer = SessionDescription(SessionDescription.Type.ANSWER, description.optString("sdp"))
+            current.setRemoteDescription(object : SimpleSdpObserver() {
+                override fun onSetSuccess() {
+                    main.post {
+                        if (peer !== current) return@post
+                        remoteReady = true
+                        waiting.forEach { current.addIceCandidate(it) }
+                        waiting.clear()
+                    }
+                }
+            }, answer)
+        }
+        message.optJSONObject("candidate")?.let {
+            val candidate = IceCandidate(
+                it.optString("sdpMid"), it.optInt("sdpMLineIndex"), it.optString("candidate")
+            )
+            if (remoteReady) current.addIceCandidate(candidate) else waiting.add(candidate)
+        }
+    }
+
+    private val peerObserver = object : PeerConnection.Observer {
+        override fun onIceCandidate(candidate: IceCandidate) {
+            val json = JSONObject()
+                .put("candidate", candidate.sdp)
+                .put("sdpMid", candidate.sdpMid)
+                .put("sdpMLineIndex", candidate.sdpMLineIndex)
+            main.post { listener?.onSignal(JSONObject().put("candidate", json)) }
+        }
+
+        override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
+        override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {}
+        override fun onIceConnectionReceivingChange(receiving: Boolean) {}
+        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
+        override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) {}
+        override fun onAddStream(stream: MediaStream?) {}
+        override fun onRemoveStream(stream: MediaStream?) {}
+        override fun onDataChannel(channel: DataChannel?) {}
+        override fun onRenegotiationNeeded() {}
+    }
+
+    private fun notification(): Notification {
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        fun serviceIntent(code: Int, name: String) = PendingIntent.getService(
+            this, code, Intent(this, ScreenShareService::class.java).setAction(name), flags
+        )
+        val open = PendingIntent.getActivity(
+            this, 0, packageManager.getLaunchIntentForPackage(packageName), flags
+        )
+        val builder = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setContentTitle("JSWEB is sharing your screen")
+            .setContentText("A paired viewer can see this phone.")
+            .setOngoing(true)
+            .setContentIntent(open)
+            .setDeleteIntent(serviceIntent(2, ACTION_SHOW)) // bring it back if swiped away
+            .addAction(Notification.Action.Builder(null, "Stop sharing", serviceIntent(1, ACTION_STOP)).build())
+        if (Build.VERSION.SDK_INT >= 31) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
+        return builder.build()
+    }
+
+    private fun stopSharing() {
+        release()
+        listener?.onShareStopped()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun release() {
+        instance = null
+        remoteReady = false
+        waiting.clear()
+        runCatching { capturer?.stopCapture() }
+        peer?.dispose()
+        peer = null
+        track?.dispose()
+        track = null
+        source?.dispose()
+        source = null
+        capturer?.dispose()
+        capturer = null
+        helper?.dispose()
+        helper = null
+        factory?.dispose()
+        factory = null
+        egl?.release()
+        egl = null
+    }
+
+    // Swiping the app away also ends sharing.
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        stopSharing()
+    }
+
+    override fun onDestroy() {
+        release()
+        super.onDestroy()
+    }
+}
+
+open class SimpleSdpObserver : SdpObserver {
+    override fun onCreateSuccess(description: SessionDescription) {}
+    override fun onSetSuccess() {}
+    override fun onCreateFailure(error: String?) {
+        android.util.Log.e("JSWEB", "SDP create failed: $error")
+    }
+    override fun onSetFailure(error: String?) {
+        android.util.Log.e("JSWEB", "SDP set failed: $error")
+    }
+}

@@ -11,8 +11,8 @@ android {
         applicationId = "com.jsweb.remoteview"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.3.0"
+        versionCode = 2
+        versionName = "0.4.0"
     }
 }
 
@@ -21,6 +21,7 @@ kotlin {
 }
 
 dependencies {
+    implementation("io.getstream:stream-webrtc-android:1.3.9")
     implementation("io.socket:socket.io-client:2.1.1") {
         exclude(group = "org.json", module = "json") // Android already has it
     }

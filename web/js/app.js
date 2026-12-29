@@ -1,6 +1,6 @@
 const socket = io();
 const $ = (id) => document.getElementById(id);
-const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+let ice = {};
 let pc = null;
 let waitingCandidates = [];
 
@@ -22,7 +22,7 @@ function closeVideo() {
 }
 
 function createPeer() {
-  const peer = new RTCPeerConnection(ICE);
+  const peer = new RTCPeerConnection(ice);
   peer.onicecandidate = ({ candidate }) => {
     if (candidate) socket.emit('rtc:signal', { candidate });
   };
@@ -74,7 +74,7 @@ $('joinForm').addEventListener('submit', (event) => {
   event.preventDefault();
   const code = $('code').value.trim();
   setState('Sending request...', true);
-  socket.emit('viewer:join', { code }, (res) => {
+  socket.emit('viewer:join', { code, password: $('password').value }, (res) => {
     if (res.error) return setState(res.error, false);
     // The phone may already have answered; do not overwrite that.
     if ($('status').textContent === 'Sending request...') {
@@ -86,7 +86,8 @@ $('joinForm').addEventListener('submit', (event) => {
 $('stopBtn').addEventListener('click', () => socket.emit('session:stop'));
 $('fullBtn').addEventListener('click', () => $('video').requestFullscreen());
 
-socket.on('session:started', () => {
+socket.on('session:started', ({ iceServers }) => {
+  ice = { iceServers };
   setState('Connected. Starting video...', true);
   $('screenText').textContent = 'Waiting for video...';
 });

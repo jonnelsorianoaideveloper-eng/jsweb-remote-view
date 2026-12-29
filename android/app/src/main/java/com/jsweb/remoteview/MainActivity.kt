@@ -28,6 +28,7 @@ class MainActivity : Activity(), ScreenShareService.Listener {
     private var screen = Screen.OFFLINE
     private var captureData: Intent? = null // permission for one session only
     private var shareRequested = false
+    private var iceServers = "[]" // sent by the server for each session
     private var socket: Socket? = null
     private var timer: CountDownTimer? = null
 
@@ -104,9 +105,10 @@ class MainActivity : Activity(), ScreenShareService.Listener {
         }
         listen(newSocket, Socket.EVENT_DISCONNECT) { show(Screen.OFFLINE, "Server disconnected.") }
         listen(newSocket, "target:request") {
-            show(Screen.REQUEST, "Someone wants to view this phone. Allow?")
+            show(Screen.REQUEST, "Someone wants to see your screen. Accept ONLY if you personally know them.")
         }
-        listen(newSocket, "session:started") {
+        listen(newSocket, "session:started") { args ->
+            iceServers = (args.firstOrNull() as? JSONObject)?.optJSONArray("iceServers")?.toString() ?: "[]"
             timer?.cancel()
             show(Screen.PAIRED, "Sharing your screen with the viewer.")
             startShare()
@@ -174,6 +176,7 @@ class MainActivity : Activity(), ScreenShareService.Listener {
         val intent = Intent(this, ScreenShareService::class.java)
             .setAction(ScreenShareService.ACTION_START)
             .putExtra("permission", data)
+            .putExtra("iceServers", iceServers)
             .putExtra("width", (metrics.widthPixels * scale).toInt() / 2 * 2)
             .putExtra("height", (metrics.heightPixels * scale).toInt() / 2 * 2)
         shareRequested = true

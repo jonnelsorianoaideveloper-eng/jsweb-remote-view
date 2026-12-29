@@ -49,6 +49,7 @@ input {
   text-transform: uppercase;
   letter-spacing: 4px;
 }
+input[type=password] { text-transform: none; letter-spacing: normal; }
 button {
   border: 0;
   cursor: pointer;

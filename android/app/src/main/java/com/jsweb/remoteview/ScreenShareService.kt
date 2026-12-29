@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import org.json.JSONArray
 import org.json.JSONObject
 import org.webrtc.*
 
@@ -42,6 +43,7 @@ class ScreenShareService : Service() {
     private var track: VideoTrack? = null
     private var peer: PeerConnection? = null
     private var remoteReady = false
+    private var iceJson = "[]"
     private val waiting = mutableListOf<IceCandidate>()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -78,6 +80,7 @@ class ScreenShareService : Service() {
         if (permission == null) return stopSharing()
 
         try {
+            iceJson = intent.getStringExtra("iceServers") ?: "[]"
             startWebRtc(permission, intent.getIntExtra("width", 720), intent.getIntExtra("height", 1280))
         } catch (e: Exception) {
             android.util.Log.e("JSWEB", "Capture failed", e)
@@ -113,9 +116,7 @@ class ScreenShareService : Service() {
         val videoTrack = newFactory.createVideoTrack("screen", videoSource)
         track = videoTrack
 
-        val config = PeerConnection.RTCConfiguration(
-            listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
-        )
+        val config = PeerConnection.RTCConfiguration(parseIceServers(iceJson))
         config.sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
         val newPeer = newFactory.createPeerConnection(config, peerObserver)
             ?: error("No peer connection")
@@ -132,6 +133,21 @@ class ScreenShareService : Service() {
                 }
             }
         }, MediaConstraints())
+    }
+
+    // Each entry has "urls" (text or list) and, for TURN, a username and credential.
+    private fun parseIceServers(json: String): List<PeerConnection.IceServer> {
+        val list = JSONArray(json)
+        return (0 until list.length()).map { i ->
+            val item = list.getJSONObject(i)
+            val urls = item.optJSONArray("urls")
+                ?.let { array -> (0 until array.length()).map { array.getString(it) } }
+                ?: listOf(item.getString("urls"))
+            PeerConnection.IceServer.builder(urls)
+                .setUsername(item.optString("username"))
+                .setPassword(item.optString("credential"))
+                .createIceServer()
+        }
     }
 
     /** Messages from the viewer: its answer and network candidates. */

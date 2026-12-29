@@ -1,6 +1,5 @@
 const socket = io();
 const $ = (id) => document.getElementById(id);
-const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
 let countdown;
 let pc = null;
 let stream = null;
@@ -78,7 +77,7 @@ $('acceptBtn').addEventListener('click', async () => {
 $('rejectBtn').addEventListener('click', () => respond(false));
 $('stopBtn').addEventListener('click', () => socket.emit('session:stop'));
 
-socket.on('session:started', async () => {
+socket.on('session:started', async ({ iceServers }) => {
   clearInterval(countdown);
   $('status').textContent = 'A viewer is connected.';
   $('codeText').textContent = 'SHARING';
@@ -86,7 +85,7 @@ socket.on('session:started', async () => {
   $('request').hidden = true;
   $('stopBtn').hidden = false;
 
-  const peer = new RTCPeerConnection(ICE);
+  const peer = new RTCPeerConnection({ iceServers });
   pc = peer;
   peer.onicecandidate = ({ candidate }) => {
     if (candidate) socket.emit('rtc:signal', { candidate });

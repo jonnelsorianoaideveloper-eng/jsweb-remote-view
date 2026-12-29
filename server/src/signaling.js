@@ -1,4 +1,14 @@
+const crypto = require('node:crypto');
 const pairing = require('./pairing');
+const getIceServers = require('./ice');
+
+// Online (Render sets RENDER) a password is mandatory.
+function passwordOk(given) {
+  const expected = process.env.VIEWER_PASSWORD;
+  if (!expected) return !process.env.RENDER;
+  const hash = (text) => crypto.createHash('sha256').update(text).digest();
+  return crypto.timingSafeEqual(hash(String(given || '')), hash(expected));
+}
 
 const MAX_FAILS = 5;
 const FAIL_WINDOW_MS = 5 * 60 * 1000;
@@ -36,7 +46,9 @@ module.exports = function registerSignaling(io) {
   }, 10000);
 
   io.on('connection', (socket) => {
-    const ip = socket.handshake.address;
+    // Behind Render's proxy the visitor's address is in x-forwarded-for.
+    const forwarded = process.env.RENDER && socket.handshake.headers['x-forwarded-for'];
+    const ip = forwarded ? forwarded.split(',')[0].trim() : socket.handshake.address;
 
     socket.on('target:create', (reply) => {
       if (typeof reply !== 'function') return;
@@ -50,6 +62,10 @@ module.exports = function registerSignaling(io) {
       if (isBlocked(ip)) {
         return reply({ error: 'Too many wrong codes. Wait 5 minutes.' });
       }
+      if (!passwordOk(data?.password)) {
+        addFail(ip);
+        return reply({ error: 'Wrong password.' });
+      }
       const code = String(data?.code || '').toUpperCase();
       endFor(socket.id, 'Viewer started a new request.');
       const session = pairing.claim(code, socket.id);
@@ -62,7 +78,8 @@ module.exports = function registerSignaling(io) {
     });
 
     // Only the target that owns the code can accept or reject.
-    socket.on('target:respond', (data) => {
+    socket.on('target:respond', async (data) => {
+      const iceServers = await getIceServers();
       const session = pairing.findPending(socket.id);
       if (!session) return;
       if (data?.accept !== true) {
@@ -70,7 +87,7 @@ module.exports = function registerSignaling(io) {
         return notifyEnd(session, 'Request was rejected.');
       }
       session.active = true;
-      io.to(session.targetId).to(session.viewerId).emit('session:started');
+      io.to(session.targetId).to(session.viewerId).emit('session:started', { iceServers });
     });
 
     // Relay WebRTC setup messages, only between the two accepted devices.

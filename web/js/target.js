@@ -1,4 +1,4 @@
-const socket = io();
+﻿const socket = io();
 const $ = (id) => document.getElementById(id);
 const ID_KEY = 'jsweb_device_id';
 let countdown;
@@ -9,10 +9,23 @@ let attempt = 0;
 function deviceId() {
   let id = localStorage.getItem(ID_KEY);
   if (!id) {
-    id = crypto.randomUUID();
+    id = randomId();
     localStorage.setItem(ID_KEY, id);
   }
   return id;
+}
+
+// crypto.randomUUID() only works in a secure context (HTTPS or localhost).
+// LAN testing over plain http:// needs a fallback that works everywhere.
+function randomId() {
+  if (crypto.randomUUID) {
+    try { return crypto.randomUUID(); } catch { /* not a secure context, fall through */ }
+  }
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 function stopCapture() {
@@ -38,7 +51,7 @@ socket.on('connect', () => {
 });
 socket.on('disconnect', () => reset('Server disconnected.'));
 
-// The pairing code is never shown here — it's sent straight to the owner's Telegram.
+// The pairing code is never shown here - it's sent straight to the owner's Telegram.
 $('codeBtn').addEventListener('click', () => {
   $('codeBtn').disabled = true;
   socket.emit('target:createCode', ({ expiresAt, sent }) => {
@@ -47,7 +60,7 @@ $('codeBtn').addEventListener('click', () => {
       alert("Couldn't send the code. Ask the owner to check the server's Telegram setup.");
       return;
     }
-    alert('Code sent — check Telegram.');
+    alert('Code sent - check Telegram.');
     clearInterval(countdown);
     const tick = () => {
       const left = Math.max(0, Math.round((expiresAt - Date.now()) / 1000));

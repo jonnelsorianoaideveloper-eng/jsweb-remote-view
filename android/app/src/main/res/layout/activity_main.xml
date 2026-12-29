@@ -28,27 +28,18 @@
             android:orientation="vertical"
             android:padding="20dp">
 
-            <EditText
-                android:id="@+id/serverInput"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="http://192.168.1.5:3000"
-                android:inputType="textUri"
-                android:textColor="@color/text" />
-
-            <Button
-                android:id="@+id/connectButton"
-                style="@style/Btn"
-                android:text="Connect to server" />
-
             <TextView
                 android:id="@+id/statusText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
                 android:gravity="center"
-                android:text="Not connected."
+                android:text="Starting..."
                 android:textColor="@color/cyan" />
+
+            <Button
+                android:id="@+id/codeButton"
+                style="@style/Btn"
+                android:text="Add this phone" />
 
             <TextView
                 android:id="@+id/codeText"
@@ -58,10 +49,10 @@
                 android:fontFamily="monospace"
                 android:gravity="center"
                 android:letterSpacing="0.15"
-                android:text="--------"
                 android:textColor="@color/text"
                 android:textIsSelectable="true"
-                android:textSize="32sp" />
+                android:textSize="32sp"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/timerText"
@@ -69,11 +60,6 @@
                 android:layout_height="wrap_content"
                 android:gravity="center"
                 android:textColor="@color/text" />
-
-            <Button
-                android:id="@+id/codeButton"
-                style="@style/Btn"
-                android:text="Generate code" />
 
             <Button
                 android:id="@+id/acceptButton"

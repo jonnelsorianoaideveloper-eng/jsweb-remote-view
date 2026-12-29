@@ -31,77 +31,100 @@ function addFail(ip) {
 }
 
 module.exports = function registerSignaling(io) {
-  const notifyEnd = (session, reason) => {
-    for (const id of [session.targetId, session.viewerId]) {
-      if (id) io.to(id).emit('session:ended', { reason });
+  const endSessionFor = (id, reason) => {
+    const [a, b] = pairing.endSession(id);
+    if (a === undefined) return;
+    for (const target of [a, b]) {
+      if (target) io.to(target).emit('session:ended', { reason });
     }
   };
 
-  const endFor = (socketId, reason) => {
-    pairing.removeBySocket(socketId).forEach((s) => notifyEnd(s, reason));
-  };
-
-  setInterval(() => {
-    pairing.removeExpired().forEach((s) => notifyEnd(s, 'Code expired.'));
-  }, 10000);
+  setInterval(() => pairing.removeExpiredCodes(), 30000);
 
   io.on('connection', (socket) => {
     // Behind Render's proxy the visitor's address is in x-forwarded-for.
     const forwarded = process.env.RENDER && socket.handshake.headers['x-forwarded-for'];
     const ip = forwarded ? forwarded.split(',')[0].trim() : socket.handshake.address;
+    let deviceId = null; // set once this socket identifies itself as a target
 
-    socket.on('target:create', (reply) => {
-      if (typeof reply !== 'function') return;
-      endFor(socket.id, 'A new code was created.');
-      const { code, expiresAt } = pairing.create(socket.id);
-      reply({ code, expiresAt });
+    // --- Target phone ---------------------------------------------------
+    socket.on('target:hello', (data) => {
+      if (typeof data?.deviceId !== 'string' || data.deviceId.length < 8) return;
+      deviceId = data.deviceId;
+      pairing.registerDevice(deviceId, socket.id);
+      io.to('owners').emit('device:status', { deviceId, online: true });
     });
 
-    socket.on('viewer:join', (data, reply) => {
-      if (typeof reply !== 'function') return;
-      if (isBlocked(ip)) {
-        return reply({ error: 'Too many wrong codes. Wait 5 minutes.' });
+    socket.on('target:createCode', (reply) => {
+      if (typeof reply !== 'function' || !deviceId) return;
+      reply(pairing.createCode(deviceId));
+    });
+
+    socket.on('target:respond', (data) => {
+      if (!deviceId) return;
+      const viewerSocketId = pairing.takePendingRequest(deviceId);
+      if (!viewerSocketId) return;
+      if (data?.accept !== true) {
+        return io.to(viewerSocketId).emit('session:ended', { reason: 'Request was rejected.' });
       }
+      getIceServers().then((iceServers) => {
+        // Sessions are matched by actual socket id, on both sides, not by device id.
+        pairing.startSession(socket.id, viewerSocketId);
+        io.to(socket.id).to(viewerSocketId).emit('session:started', { iceServers });
+      });
+    });
+
+    // --- Viewer dashboard --------------------------------------------------
+    socket.on('viewer:login', (data, reply) => {
+      if (typeof reply !== 'function') return;
+      if (isBlocked(ip)) return reply({ error: 'Too many attempts. Wait 5 minutes.' });
       if (!passwordOk(data?.password)) {
         addFail(ip);
         return reply({ error: 'Wrong password.' });
       }
-      const code = String(data?.code || '').toUpperCase();
-      endFor(socket.id, 'Viewer started a new request.');
-      const session = pairing.claim(code, socket.id);
-      if (!session) {
-        addFail(ip);
-        return reply({ error: 'Invalid or expired code.' });
-      }
-      io.to(session.targetId).emit('target:request');
+      socket.join('owners');
       reply({ ok: true });
     });
 
-    // Only the target that owns the code can accept or reject.
-    socket.on('target:respond', async (data) => {
-      const iceServers = await getIceServers();
-      const session = pairing.findPending(socket.id);
-      if (!session) return;
-      if (data?.accept !== true) {
-        pairing.remove(session.code);
-        return notifyEnd(session, 'Request was rejected.');
-      }
-      session.active = true;
-      io.to(session.targetId).to(session.viewerId).emit('session:started', { iceServers });
+    // Snapshot of online/offline for the phones this dashboard already knows.
+    socket.on('viewer:list', (data, reply) => {
+      if (typeof reply !== 'function' || !socket.rooms.has('owners')) return;
+      const ids = Array.isArray(data?.deviceIds) ? data.deviceIds : [];
+      const statuses = {};
+      for (const id of ids) statuses[id] = pairing.isOnline(id);
+      reply({ statuses });
     });
 
-    // Relay WebRTC setup messages, only between the two accepted devices.
+    socket.on('viewer:pair', (data, reply) => {
+      if (typeof reply !== 'function' || !socket.rooms.has('owners')) return;
+      const deviceId = pairing.claimCode(data?.code);
+      if (!deviceId) return reply({ error: 'Invalid or expired code.' });
+      reply({ deviceId, online: pairing.isOnline(deviceId) });
+    });
+
+    socket.on('viewer:request', (data, reply) => {
+      if (typeof reply !== 'function' || !socket.rooms.has('owners')) return;
+      const targetDeviceId = data?.deviceId;
+      const targetSocketId = pairing.socketForDevice(targetDeviceId);
+      if (!targetSocketId) return reply({ error: 'That phone is offline.' });
+      pairing.setPendingRequest(targetDeviceId, socket.id);
+      io.to(targetSocketId).emit('target:request');
+      reply({ ok: true });
+    });
+
+    // --- Shared: live video session -----------------------------------
     socket.on('rtc:signal', (data) => {
-      const session = pairing.findActive(socket.id);
-      if (!session) return;
-      const peer = socket.id === session.targetId ? session.viewerId : session.targetId;
-      io.to(peer).emit('rtc:signal', {
-        description: data?.description,
-        candidate: data?.candidate,
-      });
+      const peer = pairing.peerInSession(socket.id);
+      if (peer) io.to(peer).emit('rtc:signal', { description: data?.description, candidate: data?.candidate });
     });
 
-    socket.on('session:stop', () => endFor(socket.id, 'Session stopped.'));
-    socket.on('disconnect', () => endFor(socket.id, 'The other device disconnected.'));
+    socket.on('session:stop', () => endSessionFor(socket.id, 'Session stopped.'));
+
+    socket.on('disconnect', () => {
+      endSessionFor(socket.id, 'The other device disconnected.');
+      if (!deviceId) return;
+      const removed = pairing.removeDeviceSocket(socket.id);
+      if (removed) io.to('owners').emit('device:status', { deviceId: removed, online: false });
+    });
   });
 };

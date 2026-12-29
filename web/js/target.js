@@ -1,44 +1,49 @@
 const socket = io();
 const $ = (id) => document.getElementById(id);
+const ID_KEY = 'jsweb_device_id';
 let countdown;
 let pc = null;
 let stream = null;
-let attempt = 0; // changes every time a session is reset
+let attempt = 0;
+
+function deviceId() {
+  let id = localStorage.getItem(ID_KEY);
+  if (!id) {
+    id = crypto.randomUUID();
+    localStorage.setItem(ID_KEY, id);
+  }
+  return id;
+}
 
 function stopCapture() {
   attempt += 1;
   if (pc) pc.close();
   pc = null;
-  if (stream) stream.getTracks().forEach((track) => track.stop());
+  if (stream) stream.getTracks().forEach((t) => t.stop());
   stream = null;
 }
 
 function reset(message) {
   stopCapture();
-  $('acceptBtn').disabled = false;
-  clearInterval(countdown);
   $('status').textContent = message;
-  $('codeText').textContent = '--------';
+  $('codeText').hidden = true;
   $('timer').textContent = '';
   $('request').hidden = true;
   $('stopBtn').hidden = true;
-  $('newBtn').hidden = false;
+  $('codeBtn').hidden = false;
 }
 
 socket.on('connect', () => {
-  $('newBtn').disabled = false;
-  reset('Ready.');
+  socket.emit('target:hello', { deviceId: deviceId() });
+  reset('Ready. Waiting for a viewer.');
 });
+socket.on('disconnect', () => reset('Server disconnected.'));
 
-socket.on('disconnect', () => {
-  reset('Server disconnected.');
-  $('newBtn').disabled = true;
-});
-
-$('newBtn').addEventListener('click', () => {
-  socket.emit('target:create', ({ code, expiresAt }) => {
-    reset('Give this code to the viewer.');
+$('codeBtn').addEventListener('click', () => {
+  socket.emit('target:createCode', ({ code, expiresAt }) => {
+    $('codeText').hidden = false;
     $('codeText').textContent = code;
+    clearInterval(countdown);
     const tick = () => {
       const left = Math.max(0, Math.round((expiresAt - Date.now()) / 1000));
       $('timer').textContent = `Expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
@@ -51,24 +56,15 @@ $('newBtn').addEventListener('click', () => {
 socket.on('target:request', () => {
   $('status').textContent = 'Incoming request';
   $('request').hidden = false;
-  $('newBtn').hidden = true;
+  $('codeBtn').hidden = true;
 });
 
 const respond = (accept) => socket.emit('target:respond', { accept });
-
-// Accept first opens the browser's own screen picker. No pick, no sharing.
 $('acceptBtn').addEventListener('click', async () => {
   const myAttempt = attempt;
-  $('acceptBtn').disabled = true;
   let picked;
-  try {
-    picked = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-  } catch {
-    $('acceptBtn').disabled = false;
-    $('status').textContent = 'Screen sharing was not allowed. Accept again or Reject.';
-    return;
-  }
-  // The request may have ended while the picker was open.
+  try { picked = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }); }
+  catch { $('status').textContent = 'Screen sharing was not allowed.'; return; }
   if (myAttempt !== attempt) return picked.getTracks().forEach((t) => t.stop());
   stream = picked;
   stream.getVideoTracks()[0].onended = () => socket.emit('session:stop');
@@ -80,16 +76,12 @@ $('stopBtn').addEventListener('click', () => socket.emit('session:stop'));
 socket.on('session:started', async ({ iceServers }) => {
   clearInterval(countdown);
   $('status').textContent = 'A viewer is connected.';
-  $('codeText').textContent = 'SHARING';
-  $('timer').textContent = '';
   $('request').hidden = true;
   $('stopBtn').hidden = false;
 
   const peer = new RTCPeerConnection({ iceServers });
   pc = peer;
-  peer.onicecandidate = ({ candidate }) => {
-    if (candidate) socket.emit('rtc:signal', { candidate });
-  };
+  peer.onicecandidate = ({ candidate }) => { if (candidate) socket.emit('rtc:signal', { candidate }); };
   stream.getTracks().forEach((track) => peer.addTrack(track, stream));
   await peer.setLocalDescription(await peer.createOffer());
   socket.emit('rtc:signal', { description: peer.localDescription });
@@ -100,9 +92,7 @@ socket.on('rtc:signal', async ({ description, candidate }) => {
   try {
     if (description) await pc.setRemoteDescription(description);
     else if (candidate) await pc.addIceCandidate(candidate);
-  } catch (error) {
-    console.error(error);
-  }
+  } catch (error) { console.error(error); }
 });
 
 socket.on('session:ended', ({ reason }) => reset(reason));

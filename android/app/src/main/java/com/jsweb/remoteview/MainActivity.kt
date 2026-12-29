@@ -3,36 +3,45 @@ package com.jsweb.remoteview
 import android.Manifest
 import android.app.Activity
 import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
-import android.os.Build
-import android.util.DisplayMetrics
 import android.os.Bundle
+import android.os.Build
 import android.os.CountDownTimer
+import android.util.DisplayMetrics
 import android.view.View
 import android.widget.Button
-import android.widget.EditText
 import android.widget.TextView
 import io.socket.client.Ack
 import io.socket.client.IO
 import io.socket.client.Socket
 import org.json.JSONObject
+import java.util.UUID
 
-private enum class Screen { OFFLINE, READY, WAITING, REQUEST, PAIRED }
+/**
+ * Change this once, before building the app, to your own server's address.
+ * The phone owner never has to type it.
+ */
+private const val SERVER_URL = "https://jsweb-remote-view.onrender.com"
 
 private const val REQUEST_CAPTURE = 10
 private const val REQUEST_NOTIFICATIONS = 11
+private const val PREFS = "jsweb"
+private const val KEY_DEVICE_ID = "device_id"
+
+private enum class Screen { OFFLINE, READY, REQUEST, PAIRED }
 
 class MainActivity : Activity(), ScreenShareService.Listener {
-    private var screen = Screen.OFFLINE
-    private var captureData: Intent? = null // permission for one session only
-    private var shareRequested = false
-    private var iceServers = "[]" // sent by the server for each session
     private var socket: Socket? = null
     private var timer: CountDownTimer? = null
+    private var screen = Screen.OFFLINE
+    private var captureData: Intent? = null
+    private var shareRequested = false
+    private var iceServers = "[]"
+    private lateinit var deviceId: String
 
-    private lateinit var serverInput: EditText
     private lateinit var statusText: TextView
     private lateinit var codeText: TextView
     private lateinit var timerText: TextView
@@ -41,19 +50,15 @@ class MainActivity : Activity(), ScreenShareService.Listener {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        serverInput = findViewById(R.id.serverInput)
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        deviceId = prefs.getString(KEY_DEVICE_ID, null) ?: UUID.randomUUID().toString().also {
+            prefs.edit().putString(KEY_DEVICE_ID, it).apply()
+        }
+
         statusText = findViewById(R.id.statusText)
         codeText = findViewById(R.id.codeText)
         timerText = findViewById(R.id.timerText)
 
-        val prefs = getPreferences(MODE_PRIVATE)
-        serverInput.setText(prefs.getString("server", ""))
-
-        onClick(R.id.connectButton) {
-            val url = serverInput.text.toString().trim().trimEnd('/')
-            prefs.edit().putString("server", url).apply()
-            connect(url)
-        }
         onClick(R.id.codeButton) { createCode() }
         onClick(R.id.acceptButton) { askPermission() }
         onClick(R.id.rejectButton) { respond(false) }
@@ -63,13 +68,15 @@ class MainActivity : Activity(), ScreenShareService.Listener {
         }
         ScreenShareService.listener = this
 
-        show(Screen.OFFLINE, "Not connected.")
+        show(Screen.OFFLINE, "Starting...")
+        connect()
     }
 
     override fun onDestroy() {
         stopShare()
         ScreenShareService.listener = null
-        closeSocket()
+        socket?.off()
+        socket?.disconnect()
         timer?.cancel()
         super.onDestroy()
     }
@@ -78,39 +85,28 @@ class MainActivity : Activity(), ScreenShareService.Listener {
         findViewById<Button>(id).setOnClickListener { action() }
     }
 
-    private fun closeSocket() {
-        socket?.off()
-        socket?.disconnect()
-        socket = null
-    }
-
-    private fun connect(url: String) {
-        closeSocket()
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            show(Screen.OFFLINE, "Address must start with http:// or https://")
-            return
-        }
+    // Connects automatically, with no address or code to type.
+    private fun connect() {
         val newSocket = try {
-            IO.socket(url)
+            IO.socket(SERVER_URL)
         } catch (e: Exception) {
-            show(Screen.OFFLINE, "Invalid server address.")
+            show(Screen.OFFLINE, "Invalid server address. Contact the developer.")
             return
         }
         socket = newSocket
-        show(Screen.OFFLINE, "Connecting...")
 
-        listen(newSocket, Socket.EVENT_CONNECT) { show(Screen.READY, "Connected. Ready.") }
-        listen(newSocket, Socket.EVENT_CONNECT_ERROR) {
-            show(Screen.OFFLINE, "Cannot reach server. Retrying...")
+        listen(newSocket, Socket.EVENT_CONNECT) {
+            newSocket.emit("target:hello", JSONObject().put("deviceId", deviceId))
+            show(Screen.READY, "Online. Ready for the owner to view.")
         }
-        listen(newSocket, Socket.EVENT_DISCONNECT) { show(Screen.OFFLINE, "Server disconnected.") }
+        listen(newSocket, Socket.EVENT_CONNECT_ERROR) { show(Screen.OFFLINE, "No internet. Retrying...") }
+        listen(newSocket, Socket.EVENT_DISCONNECT) { show(Screen.OFFLINE, "Disconnected. Retrying...") }
         listen(newSocket, "target:request") {
             show(Screen.REQUEST, "Someone wants to see your screen. Accept ONLY if you personally know them.")
         }
         listen(newSocket, "session:started") { args ->
             iceServers = (args.firstOrNull() as? JSONObject)?.optJSONArray("iceServers")?.toString() ?: "[]"
-            timer?.cancel()
-            show(Screen.PAIRED, "Sharing your screen with the viewer.")
+            show(Screen.PAIRED, "Sharing your screen with the owner.")
             startShare()
         }
         listen(newSocket, "session:ended") { args ->
@@ -121,6 +117,38 @@ class MainActivity : Activity(), ScreenShareService.Listener {
             (args.firstOrNull() as? JSONObject)?.let { ScreenShareService.instance?.handleSignal(it) }
         }
         newSocket.connect()
+    }
+
+    // Socket events arrive on a background thread; update the UI on the main one.
+    private fun listen(source: Socket, event: String, handler: (Array<out Any>) -> Unit) {
+        source.on(event) { args -> runOnUiThread { if (source === socket) handler(args) } }
+    }
+
+    // Shown once per device, only when the owner is adding this phone to the dashboard.
+    private fun createCode() {
+        val current = socket ?: return
+        current.emit("target:createCode", Ack { args ->
+            val data = args.firstOrNull() as? JSONObject ?: return@Ack
+            runOnUiThread {
+                codeText.visibility = View.VISIBLE
+                codeText.text = data.optString("code")
+                startTimer(data.optLong("expiresAt"))
+            }
+        })
+    }
+
+    private fun startTimer(expiresAt: Long) {
+        timer?.cancel()
+        timer = object : CountDownTimer(maxOf(0L, expiresAt - System.currentTimeMillis()), 1000L) {
+            override fun onTick(left: Long) {
+                val s = left / 1000
+                timerText.text = "Expires in %d:%02d".format(s / 60, s % 60)
+            }
+            override fun onFinish() {
+                timerText.text = "Expired"
+                codeText.visibility = View.GONE
+            }
+        }.start()
     }
 
     // Step 1: notifications must be on, so the owner can always see the sharing.
@@ -164,6 +192,10 @@ class MainActivity : Activity(), ScreenShareService.Listener {
         respond(true)
     }
 
+    private fun respond(accept: Boolean) {
+        socket?.emit("target:respond", JSONObject().put("accept", accept))
+    }
+
     // Step 3: start capturing once the server confirms the pairing.
     private fun startShare() {
         val data = captureData ?: return
@@ -171,7 +203,6 @@ class MainActivity : Activity(), ScreenShareService.Listener {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         windowManager.defaultDisplay.getRealMetrics(metrics)
-        // Limit the longer side to 1280 pixels to save data and battery.
         val scale = minOf(1f, 1280f / maxOf(metrics.widthPixels, metrics.heightPixels))
         val intent = Intent(this, ScreenShareService::class.java)
             .setAction(ScreenShareService.ACTION_START)
@@ -187,9 +218,7 @@ class MainActivity : Activity(), ScreenShareService.Listener {
         captureData = null
         if (!shareRequested) return
         shareRequested = false
-        val intent = Intent(this, ScreenShareService::class.java)
-            .setAction(ScreenShareService.ACTION_STOP)
-        runCatching { startService(intent) }
+        runCatching { startService(Intent(this, ScreenShareService::class.java).setAction(ScreenShareService.ACTION_STOP)) }
     }
 
     override fun onSignal(message: JSONObject) {
@@ -202,64 +231,21 @@ class MainActivity : Activity(), ScreenShareService.Listener {
         socket?.emit("session:stop")
     }
 
-    // Socket events arrive on a background thread; update the UI on the main one.
-    private fun listen(source: Socket, event: String, handler: (Array<out Any>) -> Unit) {
-        source.on(event) { args ->
-            runOnUiThread { if (source === socket) handler(args) }
-        }
-    }
-
-    private fun createCode() {
-        val current = socket ?: return
-        current.emit("target:create", arrayOf<Any>(), Ack { args ->
-            val code = (args.firstOrNull() as? JSONObject)?.optString("code")
-            runOnUiThread {
-                if (current !== socket || code.isNullOrEmpty()) return@runOnUiThread
-                show(Screen.WAITING, "Give this code to the viewer.")
-                codeText.text = code
-                startTimer()
-            }
-        })
-    }
-
-    private fun respond(accept: Boolean) {
-        socket?.emit("target:respond", JSONObject().put("accept", accept))
-    }
-
-    // The server enforces the real expiry; this only displays the 5 minutes.
-    private fun startTimer() {
-        timer?.cancel()
-        timer = object : CountDownTimer(5 * 60 * 1000L, 1000L) {
-            override fun onTick(left: Long) {
-                val s = left / 1000
-                timerText.text = "Expires in %d:%02d".format(s / 60, s % 60)
-            }
-
-            override fun onFinish() {
-                timerText.text = "Expired"
-            }
-        }.start()
-    }
-
     private fun show(screen: Screen, message: String) {
         this.screen = screen
         statusText.text = message
         if (screen == Screen.OFFLINE || screen == Screen.READY) stopShare()
-        if (screen == Screen.PAIRED) {
-            codeText.text = "SHARING"
-            timerText.text = ""
-        }
-        if (screen == Screen.OFFLINE || screen == Screen.READY) {
-            timer?.cancel()
-            codeText.text = "--------"
-            timerText.text = ""
-        }
         fun visible(id: Int, on: Boolean) {
             findViewById<View>(id).visibility = if (on) View.VISIBLE else View.GONE
         }
-        visible(R.id.codeButton, screen == Screen.READY || screen == Screen.WAITING)
+        visible(R.id.codeButton, screen == Screen.READY)
         visible(R.id.acceptButton, screen == Screen.REQUEST)
         visible(R.id.rejectButton, screen == Screen.REQUEST)
         visible(R.id.stopButton, screen == Screen.PAIRED)
+        if (screen != Screen.READY) {
+            timer?.cancel()
+            codeText.visibility = View.GONE
+            timerText.text = ""
+        }
     }
 }

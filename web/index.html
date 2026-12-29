@@ -11,23 +11,47 @@
     <h1>JSWEB <span>Remote View</span></h1>
     <p class="badge">View-only</p>
   </header>
-  <main>
+
+  <main class="single" id="loginView">
     <section class="card">
-      <h2>Connect to a phone</h2>
-      <p id="status" class="status">Connecting to server...</p>
-      <form id="joinForm">
-        <input id="password" type="password" placeholder="Viewer password" autocomplete="current-password">
-        <input id="code" maxlength="8" placeholder="ENTER CODE" autocomplete="off" required>
-        <button id="connectBtn">Connect</button>
+      <h2>Owner login</h2>
+      <p id="loginStatus" class="status">Connecting to server...</p>
+      <form id="loginForm">
+        <input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+        <button id="loginButton" disabled>Log in</button>
       </form>
-      <button id="stopBtn" class="danger" hidden>Stop viewing</button>
-    </section>
-    <section class="card screen">
-      <p id="screenText">No screen yet</p>
-      <video id="video" autoplay playsinline muted hidden></video>
-      <button id="fullBtn" hidden>Fullscreen</button>
     </section>
   </main>
+
+  <main class="single" id="dashboardView" hidden>
+    <section class="card">
+      <h2>My phones</h2>
+      <p id="dashStatus" class="status"></p>
+      <ul id="deviceList"></ul>
+      <button id="addButton">+ Add phone</button>
+    </section>
+
+    <section class="card" id="addCard" hidden>
+      <h2>Add a phone</h2>
+      <p>On the JSWEB app on that phone, open <strong>Add this phone</strong> and read the code it shows.</p>
+      <form id="addForm">
+        <input id="addName" placeholder="Name this phone (e.g. Dad's phone)" maxlength="30" required>
+        <input id="addCode" placeholder="CODE FROM PHONE" maxlength="6" required>
+        <button type="submit">Pair</button>
+        <button type="button" id="cancelAdd" class="danger">Cancel</button>
+      </form>
+    </section>
+
+    <section class="card screen" id="viewCard" hidden>
+      <p id="screenText">Waiting for video...</p>
+      <video id="video" autoplay playsinline muted hidden></video>
+      <div class="viewBar">
+        <button id="fullBtn" hidden>Fullscreen</button>
+        <button id="backBtn" class="danger">Stop viewing</button>
+      </div>
+    </section>
+  </main>
+
   <footer>By Jonnel Soriano</footer>
   <script src="/socket.io/socket.io.js"></script>
   <script src="js/app.js"></script>

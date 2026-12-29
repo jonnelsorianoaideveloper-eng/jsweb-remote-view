@@ -14,6 +14,7 @@ import android.util.DisplayMetrics
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
+import android.widget.Toast
 import io.socket.client.Ack
 import io.socket.client.IO
 import io.socket.client.Socket
@@ -43,7 +44,6 @@ class MainActivity : Activity(), ScreenShareService.Listener {
     private lateinit var deviceId: String
 
     private lateinit var statusText: TextView
-    private lateinit var codeText: TextView
     private lateinit var timerText: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,7 +56,6 @@ class MainActivity : Activity(), ScreenShareService.Listener {
         }
 
         statusText = findViewById(R.id.statusText)
-        codeText = findViewById(R.id.codeText)
         timerText = findViewById(R.id.timerText)
 
         onClick(R.id.codeButton) { createCode() }
@@ -124,15 +123,19 @@ class MainActivity : Activity(), ScreenShareService.Listener {
         source.on(event) { args -> runOnUiThread { if (source === socket) handler(args) } }
     }
 
-    // Shown once per device, only when the owner is adding this phone to the dashboard.
+    // Sent once per device, only when the owner is adding this phone to the dashboard.
+    // The code itself is never shown here — it goes straight to the owner's Telegram.
     private fun createCode() {
         val current = socket ?: return
         current.emit("target:createCode", Ack { args ->
             val data = args.firstOrNull() as? JSONObject ?: return@Ack
             runOnUiThread {
-                codeText.visibility = View.VISIBLE
-                codeText.text = data.optString("code")
-                startTimer(data.optLong("expiresAt"))
+                if (data.optBoolean("sent", false)) {
+                    Toast.makeText(this, "Code sent — check Telegram.", Toast.LENGTH_LONG).show()
+                    startTimer(data.optLong("expiresAt"))
+                } else {
+                    Toast.makeText(this, "Couldn't send the code. Contact the developer.", Toast.LENGTH_LONG).show()
+                }
             }
         })
     }
@@ -146,7 +149,6 @@ class MainActivity : Activity(), ScreenShareService.Listener {
             }
             override fun onFinish() {
                 timerText.text = "Expired"
-                codeText.visibility = View.GONE
             }
         }.start()
     }
@@ -244,7 +246,6 @@ class MainActivity : Activity(), ScreenShareService.Listener {
         visible(R.id.stopButton, screen == Screen.PAIRED)
         if (screen != Screen.READY) {
             timer?.cancel()
-            codeText.visibility = View.GONE
             timerText.text = ""
         }
     }

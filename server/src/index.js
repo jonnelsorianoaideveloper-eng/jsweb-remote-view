@@ -21,5 +21,5 @@ const io = new Server(server, { maxHttpBufferSize: 100000 });
 registerSignaling(io);
 
 server.listen(PORT, HOST, () => {
-  console.log(`JSWEB Remote View: http://localhost:${PORT}`);
+  console.log(`Guide Me: http://localhost:${PORT}`);
 });

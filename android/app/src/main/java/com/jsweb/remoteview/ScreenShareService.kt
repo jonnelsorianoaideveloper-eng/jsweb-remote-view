@@ -205,7 +205,7 @@ class ScreenShareService : Service() {
         )
         val builder = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle("JSWEB is sharing your screen")
+            .setContentTitle("Guide Me is sharing your screen")
             .setContentText("A paired viewer can see this phone.")
             .setOngoing(true)
             .setContentIntent(open)

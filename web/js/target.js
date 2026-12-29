@@ -26,7 +26,6 @@ function stopCapture() {
 function reset(message) {
   stopCapture();
   $('status').textContent = message;
-  $('codeText').hidden = true;
   $('timer').textContent = '';
   $('request').hidden = true;
   $('stopBtn').hidden = true;
@@ -39,10 +38,16 @@ socket.on('connect', () => {
 });
 socket.on('disconnect', () => reset('Server disconnected.'));
 
+// The pairing code is never shown here — it's sent straight to the owner's Telegram.
 $('codeBtn').addEventListener('click', () => {
-  socket.emit('target:createCode', ({ code, expiresAt }) => {
-    $('codeText').hidden = false;
-    $('codeText').textContent = code;
+  $('codeBtn').disabled = true;
+  socket.emit('target:createCode', ({ expiresAt, sent }) => {
+    $('codeBtn').disabled = false;
+    if (!sent) {
+      alert("Couldn't send the code. Ask the owner to check the server's Telegram setup.");
+      return;
+    }
+    alert('Code sent — check Telegram.');
     clearInterval(countdown);
     const tick = () => {
       const left = Math.max(0, Math.round((expiresAt - Date.now()) / 1000));

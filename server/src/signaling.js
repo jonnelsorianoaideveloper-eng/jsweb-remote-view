@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const pairing = require('./pairing');
 const getIceServers = require('./ice');
+const telegram = require('./telegram');
 
 // Online (Render sets RENDER) a password is mandatory.
 function passwordOk(given) {
@@ -55,9 +56,12 @@ module.exports = function registerSignaling(io) {
       io.to('owners').emit('device:status', { deviceId, online: true });
     });
 
-    socket.on('target:createCode', (reply) => {
+    // The code itself never goes back to the phone — only whether it was sent, and when it expires.
+    socket.on('target:createCode', async (reply) => {
       if (typeof reply !== 'function' || !deviceId) return;
-      reply(pairing.createCode(deviceId));
+      const { code, expiresAt } = pairing.createCode(deviceId);
+      const sent = await telegram.sendCode(code, deviceId, expiresAt);
+      reply({ expiresAt, sent });
     });
 
     socket.on('target:respond', (data) => {

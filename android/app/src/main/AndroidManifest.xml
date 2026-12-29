@@ -8,7 +8,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="JSWEB Remote View"
+        android:label="Guide Me"
         android:theme="@style/AppTheme">
         <activity
             android:name=".MainActivity"

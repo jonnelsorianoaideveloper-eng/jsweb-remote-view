@@ -17,7 +17,8 @@ body {
   background: radial-gradient(circle at top, var(--navy), var(--bg) 65%) fixed;
 }
 header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-h1 { font-size: 1.5rem; letter-spacing: 2px; }
+h1 { font-size: 1.5rem; letter-spacing: 2px; display: flex; align-items: center; gap: 10px; }
+.logo { width: 28px; height: 28px; filter: drop-shadow(0 0 6px #22d3ee); }
 h1 span { color: var(--cyan); text-shadow: 0 0 14px var(--cyan); }
 .badge { border: 1px solid var(--cyan); border-radius: 99px; padding: 4px 12px; font-size: .8rem; }
 main {

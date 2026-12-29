@@ -11,5 +11,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "JSWEBRemoteView"
+rootProject.name = "GuideMe"
 include(":app")

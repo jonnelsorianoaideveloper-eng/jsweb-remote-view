@@ -208,9 +208,34 @@ button:disabled { opacity: .35; cursor: not-allowed; transform: none; box-shadow
 button.danger { border-color: rgba(244,63,94,.5); color: #ffb4c0; background: rgba(244,63,94,.08); }
 button.danger:hover { background: rgba(244,63,94,.18); box-shadow: 0 0 18px rgba(244,63,94,.25); }
 
-.screen { display: grid; place-items: center; min-height: 320px; position: relative; }
-video { width: 100%; max-height: 62vh; object-fit: contain; border-radius: 6px; background: #000; }
+.screen { display: grid; place-items: center; min-height: 320px; position: relative; transition: min-height .25s ease; }
+video { width: 100%; max-height: 62vh; object-fit: contain; border-radius: 6px; background: #000; transition: max-height .25s ease; }
 #screenText { font-size: .85rem; color: var(--dim); }
+
+/* Full-attention viewing mode: break out of the phone-frame and use the
+   available screen space, whatever size that screen is (phone, tablet,
+   desktop monitor or a TV in landscape or portrait). */
+body.is-viewing .frame {
+  max-width: min(96vw, 1600px);
+}
+body.is-viewing .screen { min-height: min(78vh, 900px); }
+body.is-viewing video { max-height: 82vh; }
+@media (min-width: 760px) {
+  body.is-viewing .frame {
+    border-width: 5px;
+    border-radius: 20px;
+  }
+  body.is-viewing .frame::before { display: none; }
+}
+@media (min-width: 1400px) {
+  body.is-viewing .screen { min-height: min(84vh, 1100px); }
+  body.is-viewing video { max-height: 88vh; }
+}
+/* Landscape phones/tablets: shorter viewport height, so cap by height not just width */
+@media (max-height: 500px) {
+  .screen { min-height: 70vh; }
+  video { max-height: 68vh; }
+}
 
 .live-badge {
   position: absolute; top: 46px; left: 14px; z-index: 2;

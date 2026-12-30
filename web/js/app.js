@@ -121,6 +121,10 @@ $('addForm').addEventListener('submit', (event) => {
 // ---------- Viewing ----------
 function requestView(deviceId) {
   currentDeviceId = deviceId;
+  document.body.classList.add('is-viewing');
+  $('phonesCard').hidden = true;
+  $('addCard').hidden = true;
+  $('addButton').hidden = false;
   $('viewCard').hidden = false;
   $('screenText').hidden = false;
   $('screenText').textContent = 'Waiting for the phone owner to accept...';
@@ -142,6 +146,8 @@ function closeView() {
   $('fullBtn').hidden = true;
   $('liveBadge').hidden = true;
   $('viewCard').hidden = true;
+  document.body.classList.remove('is-viewing');
+  $('phonesCard').hidden = false;
 }
 $('backBtn').addEventListener('click', () => {
   socket.emit('session:stop');

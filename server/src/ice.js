@@ -7,12 +7,23 @@ async function getIceServers() {
   if (!url || cache.expires > Date.now()) return cache.servers;
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const servers = await response.json();
-    if (!response.ok || !Array.isArray(servers)) throw new Error(`HTTP ${response.status}`);
+    if (!Array.isArray(servers)) throw new Error(`Unexpected response shape: ${typeof servers}`);
     cache = { servers, expires: Date.now() + 10 * 60 * 1000 };
     return servers;
   } catch (error) {
-    console.error('TURN request failed:', error.name); // never log the URL, it holds the key
+    // Diagnostic detail only — never the URL itself, which holds the key.
+    // error.cause (when present) is the underlying network error, e.g.
+    // "getaddrinfo ENOTFOUND ..." or a TLS failure; it does not include the
+    // request URL or query string.
+    console.error(
+      'TURN request failed:',
+      error.name,
+      '-',
+      error.message,
+      error.cause ? `(cause: ${error.cause.message || error.cause})` : ''
+    );
     return STUN;
   }
 }

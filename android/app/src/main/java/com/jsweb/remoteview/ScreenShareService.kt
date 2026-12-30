@@ -7,11 +7,15 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.hardware.display.DisplayManager
 import android.media.projection.MediaProjection
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.util.DisplayMetrics
+import android.view.Display
+import android.view.WindowManager
 import org.json.JSONArray
 import org.json.JSONObject
 import org.webrtc.*
@@ -45,6 +49,21 @@ class ScreenShareService : Service() {
     private var remoteReady = false
     private var iceJson = "[]"
     private val waiting = mutableListOf<IceCandidate>()
+
+    // Rotation handling: Android doesn't resize an in-progress screen capture by
+    // itself, so we watch the display and resize the capture to match whenever
+    // the phone is rotated (portrait <-> landscape, or anywhere in between).
+    private var displayManager: DisplayManager? = null
+    private var lastWidth = 0
+    private var lastHeight = 0
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId != Display.DEFAULT_DISPLAY) return
+            resizeCaptureIfRotated()
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -113,8 +132,15 @@ class ScreenShareService : Service() {
         helper = textureHelper
         screen.initialize(textureHelper, applicationContext, videoSource.capturerObserver)
         screen.startCapture(width, height, 15)
+        lastWidth = width
+        lastHeight = height
         val videoTrack = newFactory.createVideoTrack("screen", videoSource)
         track = videoTrack
+
+        // Start watching for rotation now that capture is running.
+        displayManager = getSystemService(DisplayManager::class.java)?.also {
+            it.registerDisplayListener(displayListener, main)
+        }
 
         val config = PeerConnection.RTCConfiguration(parseIceServers(iceJson))
         config.sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
@@ -133,6 +159,31 @@ class ScreenShareService : Service() {
                 }
             }
         }, MediaConstraints())
+    }
+
+    /** Reads the phone's current screen size and resizes the capture if it changed (i.e. rotated). */
+    private fun resizeCaptureIfRotated() {
+        val activeCapturer = capturer ?: return
+        val (width, height) = currentScreenSize()
+        if (width <= 0 || height <= 0) return
+        if (width == lastWidth && height == lastHeight) return
+        lastWidth = width
+        lastHeight = height
+        runCatching { activeCapturer.changeCaptureFormat(width, height, 15) }
+            .onFailure { android.util.Log.e("JSWEB", "Rotation resize failed", it) }
+    }
+
+    private fun currentScreenSize(): Pair<Int, Int> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
+            bounds.width() to bounds.height()
+        } else {
+            @Suppress("DEPRECATION")
+            val metrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            getSystemService(WindowManager::class.java).defaultDisplay.getRealMetrics(metrics)
+            metrics.widthPixels to metrics.heightPixels
+        }
     }
 
     // Each entry has "urls" (text or list) and, for TURN, a username and credential.
@@ -228,6 +279,10 @@ class ScreenShareService : Service() {
         instance = null
         remoteReady = false
         waiting.clear()
+        runCatching { displayManager?.unregisterDisplayListener(displayListener) }
+        displayManager = null
+        lastWidth = 0
+        lastHeight = 0
         runCatching { capturer?.stopCapture() }
         peer?.dispose()
         peer = null

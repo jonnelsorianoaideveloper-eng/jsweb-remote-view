@@ -1,29 +1,20 @@
 // STUN finds a direct route. TURN relays the video when there is none.
 const STUN = [{ urls: 'stun:stun.l.google.com:19302' }];
-let cache = { servers: STUN, expires: 0 };
 
-async function getIceServers() {
-  const url = process.env.TURN_API_URL;
-  if (!url || cache.expires > Date.now()) return cache.servers;
+/** Reads the TURN server list from the TURN_ICE_SERVERS env var (a JSON
+ * array, copied straight from the Metered dashboard's credential snippet).
+ * Falls back to STUN-only if it's missing or malformed. */
+function getIceServers() {
+  const json = process.env.TURN_ICE_SERVERS;
+  if (!json) return STUN;
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const servers = await response.json();
-    if (!Array.isArray(servers)) throw new Error(`Unexpected response shape: ${typeof servers}`);
-    cache = { servers, expires: Date.now() + 10 * 60 * 1000 };
+    const servers = JSON.parse(json);
+    if (!Array.isArray(servers) || servers.length === 0) {
+      throw new Error('TURN_ICE_SERVERS is not a non-empty array');
+    }
     return servers;
   } catch (error) {
-    // Diagnostic detail only — never the URL itself, which holds the key.
-    // error.cause (when present) is the underlying network error, e.g.
-    // "getaddrinfo ENOTFOUND ..." or a TLS failure; it does not include the
-    // request URL or query string.
-    console.error(
-      'TURN request failed:',
-      error.name,
-      '-',
-      error.message,
-      error.cause ? `(cause: ${error.cause.message || error.cause})` : ''
-    );
+    console.error('TURN_ICE_SERVERS is set but invalid:', error.message);
     return STUN;
   }
 }

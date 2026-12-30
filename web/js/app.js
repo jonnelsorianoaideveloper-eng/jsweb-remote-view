@@ -39,6 +39,10 @@ $('loginForm').addEventListener('submit', (event) => {
 });
 
 // ---------- Device list ----------
+const PHONE_ICON = '<svg class="phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>';
+const EYE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+const TRASH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg>';
+
 function renderList() {
   const list = loadDevices();
   const ul = $('deviceList');
@@ -52,11 +56,12 @@ function renderList() {
     const li = document.createElement('li');
     li.className = 'device';
     li.innerHTML = `
+      ${PHONE_ICON}
       <span class="dot ${device.online ? 'on' : 'off'}"></span>
       <span class="name">${escapeHtml(device.name)}</span>
       <span class="state">${device.online ? 'Active' : 'Offline'}</span>
-      <button class="view" ${device.online ? '' : 'disabled'}>View</button>
-      <button class="remove danger">Remove</button>
+      <button class="view" title="View" ${device.online ? '' : 'disabled'}>${EYE_ICON}</button>
+      <button class="remove danger" title="Remove">${TRASH_ICON}</button>
     `;
     li.querySelector('.view').addEventListener('click', () => requestView(device.id));
     li.querySelector('.remove').addEventListener('click', () => {
@@ -119,6 +124,7 @@ function requestView(deviceId) {
   $('viewCard').hidden = false;
   $('screenText').hidden = false;
   $('screenText').textContent = 'Waiting for the phone owner to accept...';
+  $('liveBadge').hidden = true;
   socket.emit('viewer:request', { deviceId }, (res) => {
     if (res.error) {
       $('screenText').textContent = res.error;
@@ -134,6 +140,7 @@ function closeView() {
   $('video').srcObject = null;
   $('video').hidden = true;
   $('fullBtn').hidden = true;
+  $('liveBadge').hidden = true;
   $('viewCard').hidden = true;
 }
 $('backBtn').addEventListener('click', () => {
@@ -149,10 +156,15 @@ function createPeer() {
     $('video').srcObject = streams[0];
     $('video').hidden = false;
     $('fullBtn').hidden = false;
+    $('liveBadge').hidden = false;
     $('screenText').hidden = true;
   };
   peer.onconnectionstatechange = () => {
-    if (peer.connectionState === 'failed') $('screenText').hidden = false, $('screenText').textContent = 'Video connection failed. Press Stop and try again.';
+    if (peer.connectionState === 'failed') {
+      $('screenText').hidden = false;
+      $('screenText').textContent = 'Video connection failed. Press Stop and try again.';
+      $('liveBadge').hidden = true;
+    }
   };
   return peer;
 }
@@ -178,5 +190,6 @@ socket.on('session:ended', ({ reason }) => {
   if (!currentDeviceId) return;
   $('screenText').hidden = false;
   $('screenText').textContent = reason;
+  $('liveBadge').hidden = true;
   setTimeout(() => closeView(), 1200);
 });

@@ -8,52 +8,86 @@
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-  <header>
-    <h1><img class="logo" src="assets/logo.svg" alt=""> Guide <span>Me</span></h1>
-    <p class="badge">View-only</p>
-  </header>
+  <div class="frame">
+    <header>
+      <h1><img class="logo" src="assets/logo.svg" alt=""> Guide <span>Me</span></h1>
+      <p class="badge">View-only</p>
+    </header>
 
-  <main class="single" id="loginView">
-    <section class="card">
-      <h2>Owner login</h2>
-      <p id="loginStatus" class="status">Connecting to server...</p>
-      <form id="loginForm">
-        <input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
-        <button id="loginButton" disabled>Log in</button>
-      </form>
-    </section>
-  </main>
+    <main id="loginView">
+      <section class="card">
+        <div class="winbar"><i></i><i></i><i></i></div>
+        <div class="card-body">
+          <h2>Owner login</h2>
+          <p id="loginStatus" class="status">Connecting to server...</p>
+          <form id="loginForm">
+            <div class="field">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              <input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+            </div>
+            <button id="loginButton" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
+              <span>Log in</span>
+            </button>
+          </form>
+        </div>
+      </section>
+    </main>
 
-  <main class="single" id="dashboardView" hidden>
-    <section class="card">
-      <h2>My phones</h2>
-      <p id="dashStatus" class="status"></p>
-      <ul id="deviceList"></ul>
-      <button id="addButton">+ Add phone</button>
-    </section>
+    <main id="dashboardView" hidden>
+      <section class="card">
+        <div class="winbar"><i></i><i></i><i></i></div>
+        <div class="card-body">
+          <h2>My phones</h2>
+          <p id="dashStatus" class="status"></p>
+          <ul id="deviceList"></ul>
+          <button id="addButton">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Add phone</span>
+          </button>
+        </div>
+      </section>
 
-    <section class="card" id="addCard" hidden>
-      <h2>Add a phone</h2>
-      <p>On the Guide Me app on that phone, open <strong>Add this phone</strong>. The code goes straight to your Telegram — paste it below.</p>
-      <form id="addForm">
-        <input id="addName" placeholder="Name this phone (e.g. Dad's phone)" maxlength="30" required>
-        <input id="addCode" placeholder="CODE FROM PHONE" maxlength="6" required>
-        <button type="submit">Pair</button>
-        <button type="button" id="cancelAdd" class="danger">Cancel</button>
-      </form>
-    </section>
+      <section class="card" id="addCard" hidden>
+        <div class="winbar"><i></i><i></i><i></i></div>
+        <div class="card-body">
+          <h2>Add a phone</h2>
+          <p class="status" style="color:var(--dim)">On the Guide Me app on that phone, open <strong style="color:var(--cyan)">Add this phone</strong>. The code goes straight to your Telegram — paste it below.</p>
+          <form id="addForm">
+            <input id="addName" placeholder="Name this phone (e.g. Dad's phone)" maxlength="30" required>
+            <input id="addCode" placeholder="CODE FROM PHONE" maxlength="6" required>
+            <button type="submit">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+              <span>Pair</span>
+            </button>
+            <button type="button" id="cancelAdd" class="danger">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              <span>Cancel</span>
+            </button>
+          </form>
+        </div>
+      </section>
 
-    <section class="card screen" id="viewCard" hidden>
-      <p id="screenText">Waiting for video...</p>
-      <video id="video" autoplay playsinline muted hidden></video>
-      <div class="viewBar">
-        <button id="fullBtn" hidden>Fullscreen</button>
-        <button id="backBtn" class="danger">Stop viewing</button>
-      </div>
-    </section>
-  </main>
+      <section class="card screen" id="viewCard" hidden>
+        <div class="winbar"><i></i><i></i><i></i></div>
+        <div class="live-badge" id="liveBadge" hidden><i></i><span>Live</span></div>
+        <p id="screenText">Waiting for video...</p>
+        <video id="video" autoplay playsinline muted hidden></video>
+        <div class="viewBar">
+          <button id="fullBtn" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3m11-5v3a2 2 0 0 1-2 2h-3"/></svg>
+            <span>Fullscreen</span>
+          </button>
+          <button id="backBtn" class="danger">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
+            <span>Stop viewing</span>
+          </button>
+        </div>
+      </section>
+    </main>
 
-  <footer>By Jonnel Soriano</footer>
+    <footer>By Jonnel Soriano</footer>
+  </div>
   <script src="/socket.io/socket.io.js"></script>
   <script src="js/app.js"></script>
 </body>

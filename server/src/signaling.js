@@ -71,11 +71,11 @@ module.exports = function registerSignaling(io) {
       if (data?.accept !== true) {
         return io.to(viewerSocketId).emit('session:ended', { reason: 'Request was rejected.' });
       }
-      getIceServers().then((iceServers) => {
-        // Sessions are matched by actual socket id, on both sides, not by device id.
-        pairing.startSession(socket.id, viewerSocketId);
-        io.to(socket.id).to(viewerSocketId).emit('session:started', { iceServers });
-      });
+      // getIceServers() is synchronous (reads from env), not a Promise.
+      const iceServers = getIceServers();
+      // Sessions are matched by actual socket id, on both sides, not by device id.
+      pairing.startSession(socket.id, viewerSocketId);
+      io.to(socket.id).to(viewerSocketId).emit('session:started', { iceServers });
     });
 
     // --- Viewer dashboard --------------------------------------------------

@@ -24,7 +24,7 @@ import org.webrtc.*
 class ScreenShareService : Service() {
     interface Listener {
         fun onSignal(message: JSONObject)
-        fun onShareStopped()
+        fun onShareStopped(reason: String)
     }
 
     companion object {
@@ -72,7 +72,7 @@ class ScreenShareService : Service() {
             ACTION_START -> start(intent)
             ACTION_SHOW -> getSystemService(NotificationManager::class.java)
                 .notify(NOTIFICATION_ID, notification())
-            else -> stopSharing()
+            else -> stopSharing("Stopped by request.")
         }
         return START_NOT_STICKY // never restart capture by itself
     }
@@ -96,14 +96,14 @@ class ScreenShareService : Service() {
 
         @Suppress("DEPRECATION")
         val permission = intent.getParcelableExtra<Intent>("permission")
-        if (permission == null) return stopSharing()
+        if (permission == null) return stopSharing("No screen-capture permission was received.")
 
         try {
             iceJson = intent.getStringExtra("iceServers") ?: "[]"
             startWebRtc(permission, intent.getIntExtra("width", 720), intent.getIntExtra("height", 1280))
         } catch (e: Exception) {
             android.util.Log.e("JSWEB", "Capture failed", e)
-            stopSharing()
+            stopSharing("Capture failed to start: ${e.javaClass.simpleName} ${e.message}")
         }
     }
 
@@ -120,9 +120,10 @@ class ScreenShareService : Service() {
         factory = newFactory
 
         val screen = ScreenCapturerAndroid(permission, object : MediaProjection.Callback() {
-            // Android ended the capture (status bar, screen lock, and so on).
+            // Android ended the capture (status bar, screen lock, and so on) —
+            // or, on some devices, after a rotation-driven resize.
             override fun onStop() {
-                main.post { stopSharing() }
+                main.post { stopSharing("Android ended the screen capture (lock screen, system recording limit, or after a resize).") }
             }
         })
         capturer = screen
@@ -167,10 +168,14 @@ class ScreenShareService : Service() {
         val (width, height) = currentScreenSize()
         if (width <= 0 || height <= 0) return
         if (width == lastWidth && height == lastHeight) return
+        android.util.Log.i("JSWEB", "Rotation detected: ${lastWidth}x$lastHeight -> ${width}x$height")
         lastWidth = width
         lastHeight = height
         runCatching { activeCapturer.changeCaptureFormat(width, height, 15) }
-            .onFailure { android.util.Log.e("JSWEB", "Rotation resize failed", it) }
+            .onFailure {
+                android.util.Log.e("JSWEB", "Rotation resize failed", it)
+                main.post { stopSharing("Rotation resize failed: ${it.javaClass.simpleName} ${it.message}") }
+            }
     }
 
     private fun currentScreenSize(): Pair<Int, Int> {
@@ -268,9 +273,9 @@ class ScreenShareService : Service() {
         return builder.build()
     }
 
-    private fun stopSharing() {
+    private fun stopSharing(reason: String) {
         release()
-        listener?.onShareStopped()
+        listener?.onShareStopped(reason)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -302,7 +307,7 @@ class ScreenShareService : Service() {
 
     // Swiping the app away also ends sharing.
     override fun onTaskRemoved(rootIntent: Intent?) {
-        stopSharing()
+        stopSharing("The app was swiped away.")
     }
 
     override fun onDestroy() {

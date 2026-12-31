@@ -227,9 +227,11 @@ class MainActivity : Activity(), ScreenShareService.Listener {
         socket?.emit("rtc:signal", message)
     }
 
-    override fun onShareStopped() {
+    // Diagnostic: shows exactly why the capture stopped, so this can be reported back.
+    override fun onShareStopped(reason: String) {
         if (!shareRequested) return
         shareRequested = false
+        Toast.makeText(this, "Capture stopped: $reason", Toast.LENGTH_LONG).show()
         socket?.emit("session:stop")
     }
 

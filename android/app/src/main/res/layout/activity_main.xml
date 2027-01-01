@@ -1,89 +1,210 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:fitsSystemWindows="true">
+    android:layout_height="match_parent">
 
-    <LinearLayout
+    <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="20dp">
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <ImageView
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:layout_marginEnd="8dp"
-                android:src="@drawable/logo"
-                android:contentDescription="@null" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Guide Me"
-                android:textColor="@color/cyan"
-                android:textSize="24sp"
-                android:textStyle="bold"
-                android:shadowColor="#22D3EE"
-                android:shadowRadius="12" />
-        </LinearLayout>
+        android:layout_height="match_parent"
+        android:fitsSystemWindows="true">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:background="@drawable/card"
             android:orientation="vertical"
             android:padding="20dp">
 
-            <TextView
-                android:id="@+id/statusText"
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <ImageView
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="10dp"
+                    android:src="@drawable/logo"
+                    android:contentDescription="@null" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="GUIDE_ME"
+                        android:fontFamily="monospace"
+                        android:letterSpacing="0.08"
+                        android:textColor="@color/cyan"
+                        android:textSize="22sp"
+                        android:textStyle="bold"
+                        android:shadowColor="#8822D3EE"
+                        android:shadowRadius="14"
+                        android:shadowDx="0"
+                        android:shadowDy="0" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="remote_view::target"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/dim"
+                        android:textSize="11sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="Starting..."
-                android:textColor="@color/cyan" />
+                android:layout_marginTop="20dp"
+                android:background="@drawable/card"
+                android:orientation="vertical"
+                android:padding="20dp">
 
-            <Button
-                android:id="@+id/codeButton"
-                style="@style/Btn"
-                android:text="Add this phone" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
+                        android:layout_marginEnd="6dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_dot"
+                        android:tint="#F43F5E" />
+
+                    <ImageView
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
+                        android:layout_marginEnd="6dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_dot"
+                        android:tint="#FBBF24" />
+
+                    <ImageView
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_dot"
+                        android:tint="#10B981" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="monospace"
+                        android:gravity="end"
+                        android:text="guideme@target:~$"
+                        android:textColor="@color/dim"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginBottom="16dp"
+                    android:background="#3322D3EE" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/statusDot"
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
+                        android:layout_marginEnd="8dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_dot"
+                        android:tint="@color/cyan" />
+
+                    <TextView
+                        android:id="@+id/statusText"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="monospace"
+                        android:text="Starting..."
+                        android:textColor="@color/cyan"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/codeButton"
+                    style="@style/Btn"
+                    android:drawableStart="@drawable/ic_add"
+                    android:drawablePadding="10dp"
+                    android:drawableTint="@color/bg"
+                    android:gravity="center_vertical|start"
+                    android:paddingStart="18dp"
+                    android:text="Add this phone" />
+
+                <TextView
+                    android:id="@+id/timerText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:textColor="@color/dim"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/acceptButton"
+                    style="@style/Btn"
+                    android:drawableStart="@drawable/ic_check"
+                    android:drawablePadding="10dp"
+                    android:drawableTint="@color/bg"
+                    android:gravity="center_vertical|start"
+                    android:paddingStart="18dp"
+                    android:text="Accept" />
+
+                <Button
+                    android:id="@+id/rejectButton"
+                    style="@style/BtnDanger"
+                    android:drawableStart="@drawable/ic_close"
+                    android:drawablePadding="10dp"
+                    android:drawableTint="#FFFFFF"
+                    android:gravity="center_vertical|start"
+                    android:paddingStart="18dp"
+                    android:text="Reject" />
+
+                <Button
+                    android:id="@+id/stopButton"
+                    style="@style/BtnDanger"
+                    android:drawableStart="@drawable/ic_stop"
+                    android:drawablePadding="10dp"
+                    android:drawableTint="#FFFFFF"
+                    android:gravity="center_vertical|start"
+                    android:paddingStart="18dp"
+                    android:text="Stop sharing" />
+            </LinearLayout>
 
             <TextView
-                android:id="@+id/timerText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:fontFamily="monospace"
                 android:gravity="center"
-                android:textColor="@color/text" />
-
-            <Button
-                android:id="@+id/acceptButton"
-                style="@style/Btn"
-                android:text="Accept" />
-
-            <Button
-                android:id="@+id/rejectButton"
-                style="@style/BtnDanger"
-                android:text="Reject" />
-
-            <Button
-                android:id="@+id/stopButton"
-                style="@style/BtnDanger"
-                android:text="Stop sharing" />
+                android:text="by_jonnel_soriano"
+                android:textColor="@color/dim"
+                android:textSize="11sp" />
         </LinearLayout>
+    </ScrollView>
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:gravity="center"
-            android:text="By Jonnel Soriano"
-            android:textColor="#99E6F1FF" />
-    </LinearLayout>
-</ScrollView>
+    <!-- Decorative scanline, animated from code. Purely visual. -->
+    <View
+        android:id="@+id/scanLine"
+        android:layout_width="match_parent"
+        android:layout_height="2dp"
+        android:layout_gravity="top"
+        android:background="#5522D3EE" />
+</FrameLayout>

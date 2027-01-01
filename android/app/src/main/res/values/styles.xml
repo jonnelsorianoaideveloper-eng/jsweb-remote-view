@@ -3,6 +3,7 @@
     <color name="bg">#02040A</color>
     <color name="cyan">#22D3EE</color>
     <color name="text">#E6F1FF</color>
+    <color name="dim">#5B8AA6</color>
 
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@drawable/bg</item>
@@ -17,6 +18,8 @@
         <item name="android:background">@drawable/btn</item>
         <item name="android:textColor">@color/bg</item>
         <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:letterSpacing">0.03</item>
     </style>
 
     <style name="BtnDanger" parent="Btn">

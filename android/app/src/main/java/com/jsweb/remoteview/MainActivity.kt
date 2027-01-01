@@ -1,18 +1,23 @@
 package com.jsweb.remoteview
 
 import android.Manifest
+import android.animation.ObjectAnimator
 import android.app.Activity
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.PorterDuff
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.os.Build
 import android.os.CountDownTimer
 import android.util.DisplayMetrics
 import android.view.View
+import android.view.animation.LinearInterpolator
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import io.socket.client.Ack
@@ -45,6 +50,7 @@ class MainActivity : Activity(), ScreenShareService.Listener {
 
     private lateinit var statusText: TextView
     private lateinit var timerText: TextView
+    private lateinit var statusDot: ImageView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,6 +63,7 @@ class MainActivity : Activity(), ScreenShareService.Listener {
 
         statusText = findViewById(R.id.statusText)
         timerText = findViewById(R.id.timerText)
+        statusDot = findViewById(R.id.statusDot)
 
         onClick(R.id.codeButton) { createCode() }
         onClick(R.id.acceptButton) { askPermission() }
@@ -67,8 +74,27 @@ class MainActivity : Activity(), ScreenShareService.Listener {
         }
         ScreenShareService.listener = this
 
+        startDecorativeAnimations()
         show(Screen.OFFLINE, "Starting...")
         connect()
+    }
+
+    // Purely visual flourishes (pulsing status dot, scanline sweep) — no effect
+    // on signaling or capture logic.
+    private fun startDecorativeAnimations() {
+        ObjectAnimator.ofFloat(statusDot, "alpha", 1f, 0.25f, 1f).apply {
+            duration = 1400
+            repeatCount = ObjectAnimator.INFINITE
+            start()
+        }
+        val scanLine = findViewById<View>(R.id.scanLine)
+        val screenHeight = resources.displayMetrics.heightPixels.toFloat()
+        ObjectAnimator.ofFloat(scanLine, "translationY", 0f, screenHeight).apply {
+            duration = 4000
+            repeatCount = ObjectAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            start()
+        }
     }
 
     override fun onDestroy() {
@@ -238,6 +264,16 @@ class MainActivity : Activity(), ScreenShareService.Listener {
     private fun show(screen: Screen, message: String) {
         this.screen = screen
         statusText.text = message
+
+        // Purely visual: tints the status dot to match the current state.
+        val dotColor = when (screen) {
+            Screen.OFFLINE -> Color.parseColor("#F43F5E")
+            Screen.READY -> Color.parseColor("#22D3EE")
+            Screen.REQUEST -> Color.parseColor("#FBBF24")
+            Screen.PAIRED -> Color.parseColor("#10B981")
+        }
+        statusDot.setColorFilter(dotColor, PorterDuff.Mode.SRC_IN)
+
         if (screen == Screen.OFFLINE || screen == Screen.READY) stopShare()
         fun visible(id: Int, on: Boolean) {
             findViewById<View>(id).visibility = if (on) View.VISIBLE else View.GONE

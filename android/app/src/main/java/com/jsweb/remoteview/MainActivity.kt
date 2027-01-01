@@ -121,7 +121,13 @@ class MainActivity : Activity(), ScreenShareService.Listener {
         socket = newSocket
 
         listen(newSocket, Socket.EVENT_CONNECT) {
-            newSocket.emit("target:hello", JSONObject().put("deviceId", deviceId))
+            newSocket.emit(
+                "target:hello",
+                JSONObject()
+                    .put("deviceId", deviceId)
+                    .put("model", "${Build.MANUFACTURER} ${Build.MODEL}")
+                    .put("osVersion", Build.VERSION.RELEASE)
+            )
             show(Screen.READY, "Online. Ready for the owner to view.")
         }
         listen(newSocket, Socket.EVENT_CONNECT_ERROR) { show(Screen.OFFLINE, "No internet. Retrying...") }

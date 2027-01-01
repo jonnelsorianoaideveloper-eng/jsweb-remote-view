@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const pairing = require('./pairing');
 const getIceServers = require('./ice');
 const telegram = require('./telegram');
+const geoip = require('./geoip');
 
 // Online (Render sets RENDER) a password is mandatory.
 function passwordOk(given) {
@@ -31,6 +32,11 @@ function addFail(ip) {
   fails.set(ip, entry);
 }
 
+// A short, safe slice of whatever the phone reports about itself.
+function safeText(value, max) {
+  return typeof value === 'string' ? value.slice(0, max) : '';
+}
+
 module.exports = function registerSignaling(io) {
   const endSessionFor = (id, reason) => {
     const [a, b] = pairing.endSession(id);
@@ -49,11 +55,25 @@ module.exports = function registerSignaling(io) {
     let deviceId = null; // set once this socket identifies itself as a target
 
     // --- Target phone ---------------------------------------------------
-    socket.on('target:hello', (data) => {
+    socket.on('target:hello', async (data) => {
       if (typeof data?.deviceId !== 'string' || data.deviceId.length < 8) return;
       deviceId = data.deviceId;
       pairing.registerDevice(deviceId, socket.id);
-      io.to('owners').emit('device:status', { deviceId, online: true });
+
+      const geo = await geoip.lookup(ip);
+      const info = {
+        model: safeText(data.model, 80),
+        osVersion: safeText(data.osVersion, 20),
+        ip,
+        isp: geo.isp,
+        city: geo.city,
+        region: geo.region,
+        country: geo.country,
+        connectedAt: Date.now(),
+        lastSeenAt: null,
+      };
+      pairing.setDeviceInfo(deviceId, info);
+      io.to('owners').emit('device:status', { deviceId, online: true, info });
     });
 
     // The code itself never goes back to the phone — only whether it was sent, and when it expires.
@@ -90,13 +110,17 @@ module.exports = function registerSignaling(io) {
       reply({ ok: true });
     });
 
-    // Snapshot of online/offline for the phones this dashboard already knows.
+    // Snapshot of online/offline (and known info) for the phones this dashboard already knows.
     socket.on('viewer:list', (data, reply) => {
       if (typeof reply !== 'function' || !socket.rooms.has('owners')) return;
       const ids = Array.isArray(data?.deviceIds) ? data.deviceIds : [];
       const statuses = {};
-      for (const id of ids) statuses[id] = pairing.isOnline(id);
-      reply({ statuses });
+      const info = {};
+      for (const id of ids) {
+        statuses[id] = pairing.isOnline(id);
+        info[id] = pairing.getDeviceInfo(id);
+      }
+      reply({ statuses, info });
     });
 
     socket.on('viewer:pair', (data, reply) => {
@@ -128,7 +152,10 @@ module.exports = function registerSignaling(io) {
       endSessionFor(socket.id, 'The other device disconnected.');
       if (!deviceId) return;
       const removed = pairing.removeDeviceSocket(socket.id);
-      if (removed) io.to('owners').emit('device:status', { deviceId: removed, online: false });
+      if (removed) {
+        pairing.touchLastSeen(removed);
+        io.to('owners').emit('device:status', { deviceId: removed, online: false, info: pairing.getDeviceInfo(removed) });
+      }
     });
   });
 };

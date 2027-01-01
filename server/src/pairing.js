@@ -8,6 +8,7 @@ const devices = new Map();        // deviceId -> socketId (connected targets)
 const pairingCodes = new Map();   // code -> { deviceId, expiresAt }
 const pendingRequests = new Map();// deviceId -> viewerSocketId (awaiting Accept/Reject)
 const activeSessions = new Map(); // deviceId <-> viewerSocketId (both directions)
+const deviceInfo = new Map();     // deviceId -> { model, osVersion, ip, isp, city, region, country, connectedAt, lastSeenAt }
 
 function newCode() {
   let code = '';
@@ -95,8 +96,24 @@ function removeExpiredCodes() {
   }
 }
 
+// --- Device info (model, OS, IP, ISP/location, timestamps) -----------------
+
+function setDeviceInfo(deviceId, info) {
+  deviceInfo.set(deviceId, info);
+}
+
+function getDeviceInfo(deviceId) {
+  return deviceInfo.get(deviceId) || null;
+}
+
+function touchLastSeen(deviceId) {
+  const info = deviceInfo.get(deviceId);
+  if (info) info.lastSeenAt = Date.now();
+}
+
 module.exports = {
   createCode, claimCode, registerDevice, socketForDevice, isOnline, removeDeviceSocket,
   setPendingRequest, takePendingRequest, deviceForPendingViewer,
   startSession, peerInSession, endSession, removeExpiredCodes,
+  setDeviceInfo, getDeviceInfo, touchLastSeen,
 };

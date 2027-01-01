@@ -252,15 +252,24 @@ body.is-viewing video { max-height: 82vh; }
 
 ul#deviceList { list-style: none; margin: 4px 0 6px; display: flex; flex-direction: column; gap: 2px; }
 .device {
-  display: flex; align-items: center; gap: 10px;
+  display: flex; flex-direction: column; gap: 4px;
   padding: 12px 2px; border-bottom: 1px solid rgba(34,211,238,.1);
 }
+.device-row { display: flex; align-items: center; gap: 10px; }
 .device svg.phone { width: 18px; height: 18px; opacity: .7; flex-shrink: 0; color: var(--cyan); }
 .device .name { flex: 1; font-size: .85rem; }
 .device .state { font-size: .68rem; opacity: .6; margin-right: 4px; text-transform: uppercase; letter-spacing: 1px; }
 .device button {
   width: auto; margin-top: 0; padding: 8px 12px; font-size: .7rem;
 }
+.device-meta {
+  padding-left: 28px;
+  font-size: .68rem;
+  color: var(--dim);
+  letter-spacing: .3px;
+  word-break: break-word;
+}
+.device-meta::before { content: '> '; color: var(--cyan-soft); }
 .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
 .dot.on { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); animation: pulseDot 1.6s ease-in-out infinite; }
 .dot.off { background: var(--danger); }

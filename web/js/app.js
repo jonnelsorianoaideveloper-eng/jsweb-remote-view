@@ -43,6 +43,23 @@ const PHONE_ICON = '<svg class="phone" viewBox="0 0 24 24" fill="none" stroke="c
 const EYE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>';
 const TRASH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg>';
 
+// One readable line of whatever we know about a device: model, OS, rough
+// location/ISP (from its IP), and when it connected or was last seen.
+function metaLine(device) {
+  const info = device.info;
+  if (!info) return device.online ? 'Gathering device info...' : '';
+  const parts = [];
+  if (info.model) parts.push(info.model);
+  if (info.osVersion) parts.push(`Android ${info.osVersion}`);
+  const loc = [info.city, info.region, info.country].filter(Boolean).join(', ');
+  if (loc) parts.push(loc);
+  if (info.isp) parts.push(info.isp);
+  if (info.ip) parts.push(info.ip);
+  const ts = device.online ? info.connectedAt : info.lastSeenAt;
+  if (ts) parts.push((device.online ? 'since ' : 'last seen ') + new Date(ts).toLocaleString());
+  return parts.join(' \u2022 ');
+}
+
 function renderList() {
   const list = loadDevices();
   const ul = $('deviceList');
@@ -55,13 +72,17 @@ function renderList() {
   for (const device of list) {
     const li = document.createElement('li');
     li.className = 'device';
+    const meta = metaLine(device);
     li.innerHTML = `
-      ${PHONE_ICON}
-      <span class="dot ${device.online ? 'on' : 'off'}"></span>
-      <span class="name">${escapeHtml(device.name)}</span>
-      <span class="state">${device.online ? 'Active' : 'Offline'}</span>
-      <button class="view" title="View" ${device.online ? '' : 'disabled'}>${EYE_ICON}</button>
-      <button class="remove danger" title="Remove">${TRASH_ICON}</button>
+      <div class="device-row">
+        ${PHONE_ICON}
+        <span class="dot ${device.online ? 'on' : 'off'}"></span>
+        <span class="name">${escapeHtml(device.name)}</span>
+        <span class="state">${device.online ? 'Active' : 'Offline'}</span>
+        <button class="view" title="View" ${device.online ? '' : 'disabled'}>${EYE_ICON}</button>
+        <button class="remove danger" title="Remove">${TRASH_ICON}</button>
+      </div>
+      ${meta ? `<div class="device-meta">${escapeHtml(meta)}</div>` : ''}
     `;
     li.querySelector('.view').addEventListener('click', () => requestView(device.id));
     li.querySelector('.remove').addEventListener('click', () => {
@@ -79,16 +100,20 @@ function refreshStatuses() {
   const list = loadDevices();
   if (list.length === 0) return renderList();
   socket.emit('viewer:list', { deviceIds: list.map((d) => d.id) }, (res) => {
-    const updated = list.map((d) => ({ ...d, online: !!res?.statuses?.[d.id] }));
+    const updated = list.map((d) => ({
+      ...d,
+      online: !!res?.statuses?.[d.id],
+      info: res?.info?.[d.id] || d.info || null,
+    }));
     saveDevices(updated);
     renderList();
   });
 }
 
-socket.on('device:status', ({ deviceId, online }) => {
+socket.on('device:status', ({ deviceId, online, info }) => {
   const list = loadDevices();
   if (!list.some((d) => d.id === deviceId)) return; // not one of mine
-  saveDevices(list.map((d) => (d.id === deviceId ? { ...d, online } : d)));
+  saveDevices(list.map((d) => (d.id === deviceId ? { ...d, online, info: info || d.info } : d)));
   renderList();
 });
 

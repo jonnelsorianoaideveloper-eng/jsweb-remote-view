@@ -30,7 +30,11 @@ function addFail(ip) {
   const entry = fails.get(ip) || { count: 0, resetAt: Date.now() + FAIL_WINDOW_MS };
   entry.count += 1;
   fails.set(ip, entry);
+  return entry.count;
 }
+
+// How long a phone can stay unreachable before we tell the owner about it.
+const OFFLINE_ALERT_MS = 30 * 60 * 1000;
 
 // A short, safe slice of whatever the phone reports about itself.
 function safeText(value, max) {
@@ -38,6 +42,10 @@ function safeText(value, max) {
 }
 
 module.exports = function registerSignaling(io) {
+  // deviceId -> timeout that fires a Telegram alert if the phone is still
+  // offline when it goes off. Cleared whenever the phone reconnects.
+  const offlineTimers = new Map();
+
   const endSessionFor = (id, reason) => {
     const [a, b] = pairing.endSession(id);
     if (a === undefined) return;
@@ -59,6 +67,8 @@ module.exports = function registerSignaling(io) {
       if (typeof data?.deviceId !== 'string' || data.deviceId.length < 8) return;
       deviceId = data.deviceId;
       pairing.registerDevice(deviceId, socket.id);
+      clearTimeout(offlineTimers.get(deviceId));
+      offlineTimers.delete(deviceId);
 
       const geo = await geoip.lookup(ip);
       const info = {
@@ -103,7 +113,8 @@ module.exports = function registerSignaling(io) {
       if (typeof reply !== 'function') return;
       if (isBlocked(ip)) return reply({ error: 'Too many attempts. Wait 5 minutes.' });
       if (!passwordOk(data?.password)) {
-        addFail(ip);
+        const count = addFail(ip);
+        if (count === MAX_FAILS) telegram.sendLoginAlert(ip, count);
         return reply({ error: 'Wrong password.' });
       }
       socket.join('owners');
@@ -155,6 +166,12 @@ module.exports = function registerSignaling(io) {
       if (removed) {
         pairing.touchLastSeen(removed);
         io.to('owners').emit('device:status', { deviceId: removed, online: false, info: pairing.getDeviceInfo(removed) });
+
+        clearTimeout(offlineTimers.get(removed));
+        offlineTimers.set(removed, setTimeout(() => {
+          offlineTimers.delete(removed);
+          if (!pairing.isOnline(removed)) telegram.sendOfflineAlert(removed, pairing.getDeviceInfo(removed));
+        }, OFFLINE_ALERT_MS));
       }
     });
   });

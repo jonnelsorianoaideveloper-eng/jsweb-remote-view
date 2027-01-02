@@ -7,6 +7,9 @@ let waitingCandidates = [];
 let currentDeviceId = null;
 let viewingStartedAt = null;
 let statsInterval = null;
+let wakeLock = null;
+let reconnectAttempts = 0;
+const MAX_RECONNECT = 3;
 
 function loadDevices() {
   try { return JSON.parse(localStorage.getItem(STORE_KEY)) || []; }
@@ -35,6 +38,21 @@ $('themeButton').addEventListener('click', () => {
   const current = document.documentElement.getAttribute('data-theme') || 'cyan';
   const next = THEMES[(THEMES.indexOf(current) + 1) % THEMES.length];
   applyTheme(next);
+});
+
+// ---------- Keep the screen awake while actively viewing ----------
+async function acquireWakeLock() {
+  try {
+    if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+  } catch { /* not supported, or the browser refused it — fine either way */ }
+}
+function releaseWakeLock() {
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+}
+// A wake lock is auto-released when the tab is hidden, so re-acquire it if
+// the person comes back to the tab while still viewing.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && currentDeviceId) acquireWakeLock();
 });
 
 // ---------- Login ----------
@@ -252,6 +270,7 @@ $('addForm').addEventListener('submit', (event) => {
 // ---------- Viewing ----------
 function requestView(deviceId) {
   currentDeviceId = deviceId;
+  reconnectAttempts = 0;
   document.body.classList.add('is-viewing');
   $('phonesCard').hidden = true;
   $('addCard').hidden = true;
@@ -260,6 +279,7 @@ function requestView(deviceId) {
   $('screenText').hidden = false;
   $('screenText').textContent = 'Waiting for the phone owner to accept...';
   $('liveBadge').hidden = true;
+  acquireWakeLock();
   socket.emit('viewer:request', { deviceId }, (res) => {
     if (res.error) {
       $('screenText').textContent = res.error;
@@ -270,7 +290,9 @@ function requestView(deviceId) {
 function closeView() {
   if (viewingStartedAt && currentDeviceId) logSession(currentDeviceId, viewingStartedAt);
   viewingStartedAt = null;
+  reconnectAttempts = 0;
   stopStatsLoop();
+  releaseWakeLock();
   if (pc) pc.close();
   pc = null;
   waitingCandidates = [];
@@ -278,6 +300,7 @@ function closeView() {
   $('video').srcObject = null;
   $('video').hidden = true;
   $('fullBtn').hidden = true;
+  $('pipBtn').hidden = true;
   $('liveBadge').hidden = true;
   $('viewCard').hidden = true;
   document.body.classList.remove('is-viewing');
@@ -288,6 +311,44 @@ $('backBtn').addEventListener('click', () => {
   closeView();
 });
 $('fullBtn').addEventListener('click', () => $('video').requestFullscreen());
+$('pipBtn').addEventListener('click', async () => {
+  try {
+    if (document.pictureInPictureElement) await document.exitPictureInPicture();
+    else await $('video').requestPictureInPicture();
+  } catch { /* not supported, or blocked this time — no harm either way */ }
+});
+
+// Retries a dropped connection a few times before giving up and asking the
+// person to press Stop and try again themselves.
+function attemptReconnect() {
+  const deviceId = currentDeviceId;
+  if (!deviceId || reconnectAttempts >= MAX_RECONNECT) {
+    if (deviceId) {
+      $('screenText').hidden = false;
+      $('screenText').textContent = 'Video connection failed. Press Stop and try again.';
+    }
+    return;
+  }
+  reconnectAttempts += 1;
+  stopStatsLoop();
+  if (pc) pc.close();
+  pc = null;
+  waitingCandidates = [];
+  $('video').hidden = true;
+  $('liveBadge').hidden = true;
+  $('pipBtn').hidden = true;
+  $('screenText').hidden = false;
+  $('screenText').textContent = `Connection lost. Reconnecting... (${reconnectAttempts}/${MAX_RECONNECT})`;
+  setTimeout(() => {
+    if (currentDeviceId !== deviceId) return; // the person already stopped viewing
+    socket.emit('viewer:request', { deviceId }, (res) => {
+      if (res.error) {
+        $('screenText').textContent = res.error;
+        attemptReconnect();
+      }
+    });
+  }, 1500 * reconnectAttempts);
+}
 
 function createPeer() {
   const peer = new RTCPeerConnection(ice);
@@ -296,17 +357,16 @@ function createPeer() {
     $('video').srcObject = streams[0];
     $('video').hidden = false;
     $('fullBtn').hidden = false;
+    $('pipBtn').hidden = !document.pictureInPictureEnabled;
     $('liveBadge').hidden = false;
     $('screenText').hidden = true;
     viewingStartedAt = viewingStartedAt || Date.now();
+    reconnectAttempts = 0; // connected fine — reset the retry counter
     startStatsLoop();
   };
   peer.onconnectionstatechange = () => {
     if (peer.connectionState === 'failed') {
-      $('screenText').hidden = false;
-      $('screenText').textContent = 'Video connection failed. Press Stop and try again.';
-      $('liveBadge').hidden = true;
-      stopStatsLoop();
+      attemptReconnect();
     }
   };
   return peer;

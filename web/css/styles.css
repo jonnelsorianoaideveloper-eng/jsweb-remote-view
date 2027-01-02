@@ -165,8 +165,17 @@ main { flex: 1; display: flex; flex-direction: column; gap: 18px; }
 .card h2::before { content: '// '; color: var(--dim); }
 
 .status { color: var(--cyan); margin-bottom: 14px; font-size: .85rem; min-height: 1.2em; }
+.stats {
+  color: var(--dim);
+  font-size: .7rem;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin: -6px 0 10px;
+}
 
 .field { position: relative; margin-top: 10px; }
+.search-field { margin-top: 0; margin-bottom: 10px; }
+.search-field input { margin-top: 0; }
 .field svg {
   position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
   width: 16px; height: 16px; opacity: .6; pointer-events: none;
@@ -259,9 +268,12 @@ ul#deviceList { list-style: none; margin: 4px 0 6px; display: flex; flex-directi
 .device svg.phone { width: 18px; height: 18px; opacity: .7; flex-shrink: 0; color: var(--cyan); }
 .device .name { flex: 1; font-size: .85rem; }
 .device .state { font-size: .68rem; opacity: .6; margin-right: 4px; text-transform: uppercase; letter-spacing: 1px; }
+.device-row { flex-wrap: wrap; row-gap: 6px; }
 .device button {
   width: auto; margin-top: 0; padding: 8px 12px; font-size: .7rem;
 }
+.device button.rename { border-color: rgba(107,139,163,.4); color: var(--dim); background: rgba(255,255,255,.03); }
+.device button.rename:hover { color: var(--cyan); border-color: var(--cyan-soft); background: rgba(34,211,238,.1); }
 .device-meta {
   padding-left: 28px;
   font-size: .68rem;

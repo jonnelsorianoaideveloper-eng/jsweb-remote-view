@@ -5,6 +5,8 @@ let ice = {};
 let pc = null;
 let waitingCandidates = [];
 let currentDeviceId = null;
+let viewingStartedAt = null;
+let statsInterval = null;
 
 function loadDevices() {
   try { return JSON.parse(localStorage.getItem(STORE_KEY)) || []; }
@@ -13,6 +15,27 @@ function loadDevices() {
 function saveDevices(list) {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(list)); } catch { /* storage may be unavailable */ }
 }
+
+// ---------- PWA install (offline shell + home-screen icon) ----------
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* fine without it */ });
+  });
+}
+
+// ---------- Theme switcher ----------
+const THEMES = ['cyan', 'matrix', 'amber'];
+const THEME_KEY = 'jsweb_theme';
+function applyTheme(theme) {
+  if (theme === 'cyan') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', theme);
+  try { localStorage.setItem(THEME_KEY, theme); } catch { /* storage may be unavailable */ }
+}
+$('themeButton').addEventListener('click', () => {
+  const current = document.documentElement.getAttribute('data-theme') || 'cyan';
+  const next = THEMES[(THEMES.indexOf(current) + 1) % THEMES.length];
+  applyTheme(next);
+});
 
 // ---------- Login ----------
 socket.on('connect', () => {
@@ -35,6 +58,7 @@ $('loginForm').addEventListener('submit', (event) => {
     $('loginView').hidden = true;
     $('dashboardView').hidden = false;
     refreshStatuses();
+    renderHistory();
   });
 });
 
@@ -150,6 +174,32 @@ function escapeHtml(text) {
   return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// ---------- Session history (local only — a log of when you actually watched) ----------
+const HISTORY_KEY = 'jsweb_history';
+const HISTORY_MAX = 20;
+function loadHistory() {
+  try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; } catch { return []; }
+}
+function saveHistory(list) {
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, HISTORY_MAX))); } catch { /* storage may be unavailable */ }
+}
+function logSession(deviceId, startedAt) {
+  const device = loadDevices().find((d) => d.id === deviceId);
+  const list = loadHistory();
+  list.unshift({ name: device ? device.name : 'Unknown phone', startedAt, endedAt: Date.now() });
+  saveHistory(list);
+  renderHistory();
+}
+function renderHistory() {
+  const list = loadHistory();
+  $('historyCard').hidden = list.length === 0;
+  $('historyList').innerHTML = list.map((item) => {
+    const seconds = Math.max(1, Math.round((item.endedAt - item.startedAt) / 1000));
+    const duration = seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
+    return `<li><span class="h-name">${escapeHtml(item.name)}</span><span class="h-when">${new Date(item.startedAt).toLocaleString()} \u2022 ${duration}</span></li>`;
+  }).join('');
+}
+
 function refreshStatuses() {
   const list = loadDevices();
   if (list.length === 0) return renderList();
@@ -218,6 +268,9 @@ function requestView(deviceId) {
   });
 }
 function closeView() {
+  if (viewingStartedAt && currentDeviceId) logSession(currentDeviceId, viewingStartedAt);
+  viewingStartedAt = null;
+  stopStatsLoop();
   if (pc) pc.close();
   pc = null;
   waitingCandidates = [];
@@ -245,15 +298,56 @@ function createPeer() {
     $('fullBtn').hidden = false;
     $('liveBadge').hidden = false;
     $('screenText').hidden = true;
+    viewingStartedAt = viewingStartedAt || Date.now();
+    startStatsLoop();
   };
   peer.onconnectionstatechange = () => {
     if (peer.connectionState === 'failed') {
       $('screenText').hidden = false;
       $('screenText').textContent = 'Video connection failed. Press Stop and try again.';
       $('liveBadge').hidden = true;
+      stopStatsLoop();
     }
   };
   return peer;
+}
+
+// ---------- Connection quality (latency/fps while actively viewing) ----------
+function startStatsLoop() {
+  stopStatsLoop();
+  statsInterval = setInterval(async () => {
+    if (!pc) return;
+    try {
+      const report = await pc.getStats();
+      let rtt = null;
+      let fps = null;
+      report.forEach((entry) => {
+        if (entry.type === 'candidate-pair' && entry.state === 'succeeded' && typeof entry.currentRoundTripTime === 'number') {
+          rtt = entry.currentRoundTripTime * 1000;
+        }
+        if (entry.type === 'inbound-rtp' && entry.kind === 'video' && typeof entry.framesPerSecond === 'number') {
+          fps = entry.framesPerSecond;
+        }
+      });
+      updateQualityBadge(rtt, fps);
+    } catch { /* stats not available this round */ }
+  }, 2000);
+}
+function stopStatsLoop() {
+  if (statsInterval) clearInterval(statsInterval);
+  statsInterval = null;
+  $('qualityBadge').hidden = true;
+}
+function updateQualityBadge(rtt, fps) {
+  const badge = $('qualityBadge');
+  if (rtt === null) { badge.hidden = true; return; }
+  badge.hidden = false;
+  badge.classList.remove('q-ok', 'q-bad');
+  if (rtt >= 300) badge.classList.add('q-bad');
+  else if (rtt >= 100) badge.classList.add('q-ok');
+  const parts = [`${Math.round(rtt)}ms`];
+  if (fps) parts.push(`${Math.round(fps)}fps`);
+  $('qualityText').textContent = parts.join(' \u2022 ');
 }
 
 socket.on('rtc:signal', async ({ description, candidate }) => {
